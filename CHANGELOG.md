@@ -1,0 +1,23 @@
+# Changelog (technical, user-visible)
+
+## Developer Preview R8.1 — final publication assembly (no firmware change)
+* Frozen R8.1 firmware source, payload, manifest and extension binary are unchanged (hashes in `COMPATIBILITY.md`/`BUILD_INSTRUCTIONS.md`).
+* Licensing: MIT for original contributions (`LICENSE`, `LICENSE_SCOPE.md`); provenance rewritten.
+* `lcd_init_seq.c` withdrawn from the archive (stock-derived); generated locally with `extract_lcd_init.py --c -o` (complete translation unit); Track A now needs a stock body for its LCD table.
+* Legacy V9B4 command-parser implementation, maps, notes, linker scripts and build targets removed; `arm_build/Makefile` default target is `g3`.
+* `verification/verify_package.sh` rewritten: explicit exit-status handling, marker plus status for tests, absolute path resolution, SKIPPED reporting, logs.
+* Documentation corrections (stock-input needs, boot0 wording, CAP, programmer capability, snapshot coherence, MSC fallback / concurrency, installation warning); EEVblog announcement rewritten.
+
+## Developer Preview R8.1 (this package)
+* Frozen R8.1 modified-stock extension: 16 patch edits, 7,296-byte payload, application hash `033aa815…9c9c`.
+* Fix: a `#MODE,LIVE` request accepted but not yet executed is cancelled by a disconnect, bus reset or mode change (a reconnecting host could otherwise leave the USB screen unasked).
+* Opt-in non-modal CDC (`#MODE,LIVE`), stock MSC key fallback, `#MODE,MSC` refusal while LIVE.
+* Bus-reset hook clears the stock speed-state byte so the max-packet table is recomputed after HS↔FS renegotiation.
+* Backup-based full-flash image builder, read-comparison gate, baseline validator (offline tools).
+## Earlier milestones (condensed)
+* `#WAV3,1` versioned raw export; runtime full-speed descriptor correction; EP0 hook.
+* Connection epochs; default-denied `#KEY`; `#MODE,MSC|CDC`.
+* Standalone V10 drivers: LCD init (81 events), PWM backlight, UART2, SPI1/FPGA frames, burst sample reads, acquisition ring arithmetic, graphics.
+* Scatter-table relocation and heap-base move to host an extension without touching stock RW/ZI.
+* Evidence-class vocabulary (S/R/H/I/U/HW) introduced; legacy "V" renamed S.
+Detailed per-iteration reports are kept verbatim in `docs/history/`.

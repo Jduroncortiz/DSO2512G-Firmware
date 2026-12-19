@@ -1,0 +1,5 @@
+# FPGA / acquisition findings (2.0.5-III). V = read in code, I = inferred, P = needs hardware
+- FPGA link = SPI1 @0x01C06000. Write: `[reg&0x7F][32-bit BE]`; read: `[reg|0x80]` then 4 B BE; sample dump: cmd `0x8A` then N bytes, read in 1000-B blocks. fpga_read_reg 0x800153F4, fpga_write_reg 0x80015468, spi_write 0x8001CB4C, watchdog_start 0x800047C4 are byte-identical in 2.0.1/2.0.3/2.0.5; other fpga_* routines differ by 1–10 words.
+- Startup (firmware_main 0x800154C0): uart_init → banner → read lock block → if lock[9]==0x28 "Upload FPGA firmware" over UART0 230400 8E1 → fpga_spi_init → reg1=1 → watchdog → self-test: write reg 0x11=0x123456, read back, print "TEST WAVE_DUTY_CTRL= %x" (**value is not compared** by the code (V); what a dead FPGA link looks like on the screen is **not verified (I)**).
+- Corruption of a damaged dump maps to USB/SD/FatFs/soft-float code and images, not to FPGA/SPI1/capture code (evidence: byte compare against donor images).
+- Open: register map semantics beyond reg 0x0F status / 0x11; the ~150 KB high-entropy tail blob (likely FPGA payload, I).

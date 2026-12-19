@@ -1,0 +1,11 @@
+{
+ "format": 1,
+ "note": "Pinned supported V2.0.5-III application bodies (image minus the 0x20-byte header). Maintained independently of any input: the patch generator refuses every other hash. Hashes only; no firmware is distributed.",
+ "bodies": [
+  {
+   "label": "V2.0.5-III PCB V10.1.1-III recovered body (0x9E3E0 bytes)",
+   "sha256": "34ea72acf71454fb8a9170666cfd148e84dbccf53305fc79a118c25b59f6be9a",
+   "length": 648160
+  }
+ ]
+}

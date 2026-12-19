@@ -1,0 +1,13 @@
+# Reproducible build instructions
+Reference compiler: **xPack GNU Arm Embedded GCC 14.2.1-1.1** (`arm-none-eabi-gcc 14.2.1 20241119`). The location is configurable; nothing is installed globally.
+Linux x64: download `xpack-arm-none-eabi-gcc-14.2.1-1.1-linux-x64.tar.gz` from https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases , check the SHA-256 from the release page (our copy: ed8c7d207a85d00da22b90cf80ab3b0b2c7600509afadf6b7149644e9d4790a6 for the archive we used), extract anywhere, then:
+    make -C arm_build g3 XPACK_DIR=/path/to/xpack-arm-none-eabi-gcc-14.2.1-1.1     # or TC=/path/bin/arm-none-eabi-
+    make -C v10_firmware XPACK_DIR=...        # V10 bring-up objects/ELF (experimental)
+    make -C v10_firmware hosttest             # deterministic host tests (ASan/UBSan)
+    make -C arm_build hosttest-g3              # host-only test mask, never enabled in target builds
+Windows: use the `win32-x64.zip` of the same release plus GNU make (e.g. from MSYS2 or xPack Windows Build Tools) in PowerShell/MSYS2: `make XPACK_DIR=C:/xpack/xpack-arm-none-eabi-gcc-14.2.1-1.1`. Python 3.9+ for the patch tools. (Windows build not run by us; verify the archive hash yourself.)
+Clang (alternative, build check only): `make -C v10_firmware TOOLCHAIN=clang` and `make -C arm_build g3 TOOLCHAIN=clang` (Clang 17 + LLD independently rebuilt for this snapshot; requires llvm-objcopy, llvm-objdump, llvm-size, llvm-nm or explicit overrides such as `SIZE=size`). Use fresh OUT directories or force rebuild when changing toolchains. Reference GCC remains pinned; patch generation using Clang output is not qualified.
+Docker (optional, not required): `docker build --build-arg XPACK_SHA256=<sha256 of the xPack 14.2.1-1.1 archive, from the official release page> -t dso-build -f docker/Dockerfile .` then `docker run --rm -v "$PWD":/w -w /w dso-build make -C v10_firmware hosttest`. The image only downloads the xPack archive and checks the hash you pass in; it changes no host configuration.
+Gen-III patch (needs the user's own stock V2.0.5-III body, which is NOT distributed): `python3 patcher/mk_gen3_patch.py --body BODY --elf arm_build/out/g3.elf --bin arm_build/out/g3_ext_full.bin --nm <prefix>nm --out-dir out/patch` then `python3 patcher/verify_gen3_patch.py IMAGE out/patch/gen3_v205III.manifest.json out/patch`. The tools produce a manifest and a payload; **no flash-ready image is distributed or produced by default**.
+
+R5 additions: `make -C v10_firmware hosttest-r5` (SPI/FPGA/UART/PWM/gfx/EABI-division tests, ASan+UBSan, UB fatal) and `make -C v10_firmware undef` (fails if the standalone ELF has unresolved symbols). The ARM build links no libgcc/compiler-rt: division helpers are in shared_f1c100s/src/aeabi_div.c.

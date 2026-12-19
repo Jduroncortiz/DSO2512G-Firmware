@@ -1,0 +1,144 @@
+{
+ "format": "dso2512g-flash-baseline/1",
+ "note": "Immutable firmware baseline of the supported V2.0.5-III / PCB V10.1.1-III instrument, pinned by hash only (no firmware included). boot0 and the application header+body of the historical verified donor aeed0bd0... are byte-identical to the frozen R1 recovery candidate (BASELINE_VERIFICATION_20261214.md), so the hashes below are taken from R1. Mutable regions are classified, never pinned.",
+ "historical_donor_sha256": "aeed0bd06ed00f6f6e2be014ef093d136cebcf9e8962cbb1015a8b5e50f7172a",
+ "flash_length": 4194304,
+ "boot0": {
+  "range": [
+   0,
+   12288
+  ],
+  "sha256": "4c1c1a1a99a1d2c59853365d9af5e616e0dd459b71210714094916c4d5fc85c4"
+ },
+ "app_header": {
+  "offset": 196608,
+  "hex": "ffffffffffffffff2e4558450300000000e40900455845430000000000000000",
+  "size_field": 648192
+ },
+ "app_body": {
+  "range": [
+   196640,
+   844800
+  ],
+  "sha256": "34ea72acf71454fb8a9170666cfd148e84dbccf53305fc79a118c25b59f6be9a",
+  "length": 648160
+ },
+ "application_limit": 1507328,
+ "erased_required": [
+  844800,
+  1507328
+ ],
+ "lock_block": {
+  "offset": 61440,
+  "length": 11,
+  "boot_source_flag_index": 8,
+  "refuse_if_flag": 93,
+  "why": "0x5D makes boot0 start the secondary slot 0x170000; a candidate in 0x30000 would not run"
+ },
+ "regions": [
+  {
+   "range": [
+    0,
+    12288
+   ],
+   "class": "immutable",
+   "what": "boot0 eGON.BT0"
+  },
+  {
+   "range": [
+    12288,
+    61440
+   ],
+   "class": "stable",
+   "what": "erased gap"
+  },
+  {
+   "range": [
+    61440,
+    61448
+   ],
+   "class": "unit",
+   "what": "UID-bound lock bytes (unit-specific)"
+  },
+  {
+   "range": [
+    61448,
+    196608
+   ],
+   "class": "stable",
+   "what": "lock tail, stage data"
+  },
+  {
+   "range": [
+    196608,
+    196640
+   ],
+   "class": "immutable",
+   "what": "application header (size field verified separately)"
+  },
+  {
+   "range": [
+    196640,
+    844800
+   ],
+   "class": "immutable",
+   "what": "application body"
+  },
+  {
+   "range": [
+    844800,
+    2818048
+   ],
+   "class": "stable",
+   "what": "erased gap + secondary slot area"
+  },
+  {
+   "range": [
+    2818048,
+    2822144
+   ],
+   "class": "mutable",
+   "what": "sysParm"
+  },
+  {
+   "range": [
+    2822144,
+    2826240
+   ],
+   "class": "unit",
+   "what": "calibration (unit-specific)"
+  },
+  {
+   "range": [
+    2826240,
+    3088384
+   ],
+   "class": "stable",
+   "what": "unused/erased"
+  },
+  {
+   "range": [
+    3088384,
+    3092480
+   ],
+   "class": "mutable",
+   "what": "record"
+  },
+  {
+   "range": [
+    3092480,
+    3131392
+   ],
+   "class": "mutable",
+   "what": "2 KiB page tables / stored records"
+  },
+  {
+   "range": [
+    3131392,
+    4194304
+   ],
+   "class": "stable",
+   "what": "unused/erased"
+  }
+ ]
+}

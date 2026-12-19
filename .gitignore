@@ -1,0 +1,77 @@
+# DSO2512G-Firmware — files that must never be committed
+
+# Generated build artifacts and logs
+out/
+out_patch/
+build/
+verification/logs/
+*.o
+*.a
+*.elf
+*.dis
+*.size
+*.log
+*.tmp
+*.temp
+*.swp
+*~
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Stock-derived generated data (e.g. the LCD init table: generate locally, never commit)
+v10_firmware/stock_derived/generated/
+lcd_init_seq.c
+_base_body.bin
+_tmp_patched.bin
+_tmp_report.json
+stock_*.bin
+*_body.bin
+*_app_image.bin
+
+# Binary images: proprietary firmware, flash backups, recovery images, candidates
+*.bin
+*.img
+*.fls
+*.hex
+*.rom
+*.dump
+*.bak
+*.dfu
+# ... except the approved extension payload (our own compiled code)
+!manifests/r8_1/gen3_append.bin
+
+# Third-party / generated archives
+*.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz
+*.tgz
+*.xz
+
+# Local environment, IDE and OS files
+.env
+.env.*
+.venv/
+venv/
+env/
+.vscode/
+.idea/
+*.code-workspace
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Credentials and machine-specific configuration
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+.netrc
+secrets.*
+*.local
+local.mk
+*.local.json

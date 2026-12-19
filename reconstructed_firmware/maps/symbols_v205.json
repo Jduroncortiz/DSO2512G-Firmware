@@ -1,0 +1,986 @@
+{
+ "format": "dso2512g-symbols/1",
+ "version": "V2.0.5-III",
+ "body_sha_note": "hash the image, see SUPPORTED_FIRMWARE.md",
+ "symbols": [
+  {
+   "addr": "0x80010DD0",
+   "name": "take_key_event",
+   "sig": "uint32_t(void)  [returns mailbox byte, 0=none]",
+   "cc": "AAPCS, ARM state (target of bl at 0x8000E72C/0x800157B0/0x8001FDFC), leaf: no stack frame, clobbers r0-r3 only, lr untouched",
+   "conf": "HIGH",
+   "evidence": "disasm 0x80010DD0..0x80010DFC: reads+clears byte @0x8009E2DD; if sysParm[0x142]!=0 returns 0 and clears flag",
+   "assumptions": "flag meaning unknown",
+   "end": "0x80010E00",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x80010DD0",
+   "binary_offset_in_image": "0x10DD0",
+   "extent_words": 12,
+   "extent_source": "seed",
+   "callers": [
+    "0x8000E72C",
+    "0x800157B0",
+    "0x8001FDFC"
+   ],
+   "callees": [],
+   "referenced_globals_and_pool": [
+    "0x8009E2D8",
+    "0x801B1FB8"
+   ]
+  },
+  {
+   "addr": "0x80012764",
+   "name": "key_scan_primary",
+   "sig": "void(void)",
+   "cc": "AAPCS ARM (bl target); writes mailbox @0x80012844/0x80012884/0x800128D4",
+   "conf": "MEDIUM",
+   "evidence": "stores [0x8009E2D8+5] = code|0x80 (+0x40 if 0x800097C0()!=0)",
+   "assumptions": "code table not decoded",
+   "end": "0x800129D4",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x80012764",
+   "binary_offset_in_image": "0x12764",
+   "extent_words": 156,
+   "extent_source": "seed",
+   "callers": [
+    "0x8000E724",
+    "0x800157A4",
+    "0x8001FDF0"
+   ],
+   "callees": [
+    "0x80001960",
+    "0x80005F00",
+    "0x8000979C",
+    "0x800097C0",
+    "0x80010E74",
+    "0x80012698"
+   ],
+   "referenced_globals_and_pool": [
+    "0x8009E2CC",
+    "0x8009E2D8",
+    "0x8009E310",
+    "0x8009E398",
+    "0x801828F8",
+    "0x801B1FB8",
+    "0x801F19F0",
+    "0x801F1C08"
+   ]
+  },
+  {
+   "addr": "0x8001A1E4",
+   "name": "key_scan_secondary",
+   "sig": "void(void)",
+   "cc": "AAPCS ARM (bl target); writes mailbox @0x8001A2A8/0x8001A2D0",
+   "conf": "MEDIUM",
+   "evidence": "stores 1 / 0x81 into mailbox",
+   "assumptions": "source (rotary/encoder?) unverified",
+   "end": "0x8001A33C",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x8001A1E4",
+   "binary_offset_in_image": "0x1A1E4",
+   "extent_words": 86,
+   "extent_source": "seed",
+   "callers": [
+    "0x8000E728",
+    "0x800157A8",
+    "0x8001FDF4"
+   ],
+   "callees": [
+    "0x80001960",
+    "0x80005F00",
+    "0x800097C0",
+    "0x80012698",
+    "0x80015208",
+    "0x8001B708",
+    "0x8001D6F4"
+   ],
+   "referenced_globals_and_pool": [
+    "0x800241E3",
+    "0x8009E2D8",
+    "0x80182904",
+    "0x80183110",
+    "0x801B1FB8"
+   ]
+  },
+  {
+   "addr": "0x8000198C",
+   "name": "lcd_gpio_init",
+   "sig": "void(void)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "PD cfg mask 0x7FF mode 1 (0x80010E74), 100 ms, set PD10/PD8/PD9, 10 ms, tail call lcd_controller_init",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x8000198C",
+   "binary_offset_in_image": "0x198C",
+   "extent_words": 147,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x80015540",
+    "0x8001569C",
+    "0x800156A4",
+    "0x80019180",
+    "0x800191EC"
+   ],
+   "callees": [
+    "0x800002B8",
+    "0x80000D30",
+    "0x800015F4",
+    "0x800031D8",
+    "0x800031E0",
+    "0x80003240",
+    "0x8000A8DC",
+    "0x80010E74",
+    "0x80010EC0"
+   ],
+   "referenced_globals_and_pool": [
+    "0x8009E71C",
+    "0x8009E71D",
+    "0x8009E7D8",
+    "0x8009E7E8",
+    "0x8009E810",
+    "0x8009E818",
+    "0x800A6000",
+    "0x81202BC8"
+   ]
+  },
+  {
+   "addr": "0x80014EEC",
+   "name": "lcd_controller_init",
+   "sig": "void(void)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "81 events decoded from ARM instructions (tools/extract_lcd_init.py); equals skysurf R02 lcd_model.c",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x80014EEC",
+   "binary_offset_in_image": "0x14EEC",
+   "extent_words": 170,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [],
+   "callees": [
+    "0x8000A8DC",
+    "0x80015220",
+    "0x80015250"
+   ],
+   "referenced_globals_and_pool": [
+    "0x800A4038"
+   ]
+  },
+  {
+   "addr": "0x80015194",
+   "name": "lcd_window",
+   "sig": "void(x,y,w,h)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "cmd 0x2A + 2x16-bit, cmd 0x2B + 2x16-bit",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x80015194",
+   "binary_offset_in_image": "0x15194",
+   "extent_words": 29,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x80011670"
+   ],
+   "callees": [
+    "0x80015220",
+    "0x80015250"
+   ],
+   "referenced_globals_and_pool": [
+    "0x8009E1E0",
+    "0x800A4038"
+   ]
+  },
+  {
+   "addr": "0x80015220",
+   "name": "lcd_cmd",
+   "sig": "void(uint8_t)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "PD_DAT=(PD_DAT&~0x7FF)|c; |=WR; |=RS|CS",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x80015220",
+   "binary_offset_in_image": "0x15220",
+   "extent_words": 11,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x80011678",
+    "0x80014EF4",
+    "0x80014EFC",
+    "0x80014F04",
+    "0x80014F14",
+    "0x80014F24",
+    "0x80014F3C",
+    "0x80014F54",
+    "0x80014F6C",
+    "0x80014F84",
+    "0x80014F9C",
+    "0x80014FB4",
+    "0x80014FDC",
+    "0x80015004",
+    "0x8001503C",
+    "0x80015074",
+    "0x800150AC",
+    "0x800150E4",
+    "0x8001511C",
+    "0x80015154",
+    "0x8001515C",
+    "0x80015164",
+    "0x800151B4",
+    "0x800151E0"
+   ],
+   "callees": [],
+   "referenced_globals_and_pool": [
+    "0x8009E1E0"
+   ]
+  },
+  {
+   "addr": "0x80015250",
+   "name": "lcd_data",
+   "sig": "void(uint8_t)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "PD_DAT=(PD_DAT&~0x5FF)|d|RS; |=WR; |=CS",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x80015250",
+   "binary_offset_in_image": "0x15250",
+   "extent_words": 12,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x80014F0C",
+    "0x80014F1C",
+    "0x80014F2C",
+    "0x80014F34",
+    "0x80014F44",
+    "0x80014F4C",
+    "0x80014F5C",
+    "0x80014F64",
+    "0x80014F74",
+    "0x80014F7C",
+    "0x80014F8C",
+    "0x80014F94",
+    "0x80014FA4",
+    "0x80014FAC",
+    "0x80014FBC",
+    "0x80014FC4",
+    "0x80014FCC",
+    "0x80014FD4",
+    "0x80014FE4",
+    "0x80014FEC",
+    "0x80014FF4",
+    "0x80014FFC",
+    "0x8001500C",
+    "0x80015014",
+    "0x8001501C",
+    "0x80015024",
+    "0x8001502C",
+    "0x80015034",
+    "0x80015044",
+    "0x8001504C",
+    "0x80015054",
+    "0x8001505C",
+    "0x80015064",
+    "0x8001506C",
+    "0x8001507C",
+    "0x80015084",
+    "0x8001508C",
+    "0x80015094",
+    "0x8001509C",
+    "0x800150A4",
+    "0x800150B4",
+    "0x800150BC",
+    "0x800150C4",
+    "0x800150CC",
+    "0x800150D4",
+    "0x800150DC",
+    "0x800150EC",
+    "0x800150F4",
+    "0x800150FC",
+    "0x80015104",
+    "0x8001510C",
+    "0x80015114",
+    "0x80015124",
+    "0x8001512C",
+    "0x80015134",
+    "0x8001513C",
+    "0x80015144",
+    "0x8001514C",
+    "0x800151BC",
+    "0x800151C4",
+    "0x800151D0",
+    "0x800151D8",
+    "0x800151E8",
+    "0x800151F0",
+    "0x800151F8"
+   ],
+   "callees": [],
+   "referenced_globals_and_pool": [
+    "0x8009E1E0"
+   ]
+  },
+  {
+   "addr": "0x80015284",
+   "name": "lcd_pixel565",
+   "sig": "void(uint16_t)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "two bytes, WR edge each, image saved at 0x8009E1E0",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x80015284",
+   "binary_offset_in_image": "0x15284",
+   "extent_words": 17,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x8001169C"
+   ],
+   "callees": [],
+   "referenced_globals_and_pool": [
+    "0x8009E1E0",
+    "0x800A4014",
+    "0x80182910"
+   ]
+  },
+  {
+   "addr": "0x800152D0",
+   "name": "lcd_pixels_begin",
+   "sig": "void(void)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "clear CS (PD_DAT), save PD_DAT to 0x8009E1E0",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x800152D0",
+   "binary_offset_in_image": "0x152D0",
+   "extent_words": 9,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x8001167C"
+   ],
+   "callees": [
+    "0x80010EB0"
+   ],
+   "referenced_globals_and_pool": [
+    "0x8009E1E0",
+    "0x800A4014",
+    "0x80182910"
+   ]
+  },
+  {
+   "addr": "0x80015300",
+   "name": "lcd_pixels_end",
+   "sig": "void(void)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "set CS",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x80015300",
+   "binary_offset_in_image": "0x15300",
+   "extent_words": 16,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x800116B8"
+   ],
+   "callees": [],
+   "referenced_globals_and_pool": [
+    "0x800A4014",
+    "0x80182910"
+   ]
+  },
+  {
+   "addr": "0x8001165C",
+   "name": "lcd_flush_framebuffer",
+   "sig": "void(void)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "window 0,0,320,240, cmd 0x2C, framebuffer 0x80183110 row stride 0x280, RGB565",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x8001165C",
+   "binary_offset_in_image": "0x1165C",
+   "extent_words": 47,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x80001250",
+    "0x8000B914",
+    "0x8000E704",
+    "0x8000E990",
+    "0x8000EAF4",
+    "0x8000EB48",
+    "0x8000EB8C",
+    "0x8000EC0C",
+    "0x8000ECA4",
+    "0x80012DF8",
+    "0x80014E98",
+    "0x80015590",
+    "0x80015684",
+    "0x800156C4",
+    "0x80015724",
+    "0x80015A60",
+    "0x80019154",
+    "0x800191D0",
+    "0x8001923C",
+    "0x8001A028",
+    "0x8001A0D0",
+    "0x8001FDD4"
+   ],
+   "callees": [
+    "0x80015194",
+    "0x80015220",
+    "0x80015284",
+    "0x800152D0",
+    "0x80015300"
+   ],
+   "referenced_globals_and_pool": [
+    "0x80183110",
+    "0x801B1FB8",
+    "0x801B25C0",
+    "0x801B2A76",
+    "0x801B2F2C",
+    "0x801B33E2",
+    "0x801B3898"
+   ]
+  },
+  {
+   "addr": "0x80010E74",
+   "name": "gpio_config",
+   "sig": "void(port,mask,mode,pull,drive)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "CFG 4 bits/pin (0x80010ED0), PUL 2 bits/pin at +0x1C/+0x20 (0x80010F90)",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x80010E74",
+   "binary_offset_in_image": "0x10E74",
+   "extent_words": 15,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x80001380",
+    "0x80001398",
+    "0x800019A8",
+    "0x800034A0",
+    "0x800034E0",
+    "0x80012540",
+    "0x8001255C",
+    "0x80012574",
+    "0x800129C0",
+    "0x8001A198",
+    "0x8001AC00",
+    "0x8001AC54",
+    "0x8001C9FC",
+    "0x8001CA4C"
+   ],
+   "callees": [
+    "0x80010ED0",
+    "0x80010F90"
+   ],
+   "referenced_globals_and_pool": []
+  },
+  {
+   "addr": "0x80010EB0",
+   "name": "gpio_clear",
+   "sig": "void(port,mask)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "DAT &= ~mask",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x80010EB0",
+   "binary_offset_in_image": "0x10EB0",
+   "extent_words": 4,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x8000F2A0",
+    "0x80012580",
+    "0x800152DC",
+    "0x80019EDC",
+    "0x8001D6C8"
+   ],
+   "callees": [],
+   "referenced_globals_and_pool": []
+  },
+  {
+   "addr": "0x80010EC0",
+   "name": "gpio_set",
+   "sig": "void(port,mask)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "DAT |= mask",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x80010EC0",
+   "binary_offset_in_image": "0x10EC0",
+   "extent_words": 4,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x800019BC",
+    "0x800019C8",
+    "0x800019D4",
+    "0x800053A8",
+    "0x8001A1A4",
+    "0x8001D6B4",
+    "0x8001D6DC",
+    "0x8001DC34"
+   ],
+   "callees": [],
+   "referenced_globals_and_pool": []
+  },
+  {
+   "addr": "0x8001AC40",
+   "name": "pwm1_init_pf5",
+   "sig": "void(void)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "PF5 mode 4, config {ch1, 10000, duty0, en} at 0x800A4038, tail 0x80001BEC",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x8001AC40",
+   "binary_offset_in_image": "0x1AC40",
+   "extent_words": 47,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x80015504",
+    "0x800155E4"
+   ],
+   "callees": [
+    "0x80001C7C",
+    "0x80010E74"
+   ],
+   "referenced_globals_and_pool": [
+    "0x800A4028",
+    "0x800A4038"
+   ]
+  },
+  {
+   "addr": "0x8001ABE8",
+   "name": "pwm0_init_pe12",
+   "sig": "void(void)",
+   "cc": "AAPCS, ARM state",
+   "conf": "MEDIUM",
+   "evidence": "PE12 mode 4 pull 2, config {0,0x28A,..} at 0x800A4028; role unverified",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x8001ABE8",
+   "binary_offset_in_image": "0x1ABE8",
+   "extent_words": 19,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x800155E8"
+   ],
+   "callees": [
+    "0x80001BEC",
+    "0x80010E74"
+   ],
+   "referenced_globals_and_pool": [
+    "0x800A4028",
+    "0x800A4038"
+   ]
+  },
+  {
+   "addr": "0x80015208",
+   "name": "pwm1_set_duty",
+   "sig": "void(uint32_t)",
+   "cc": "AAPCS, ARM state",
+   "conf": "MEDIUM",
+   "evidence": "stores [0x800A4038+8]=r0 then 0x80001C7C(cfg); probable backlight",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x80015208",
+   "binary_offset_in_image": "0x15208",
+   "extent_words": 6,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x8000E70C",
+    "0x8001553C",
+    "0x800156D8",
+    "0x80015744",
+    "0x80018278",
+    "0x8001A300",
+    "0x8001C408"
+   ],
+   "callees": [],
+   "referenced_globals_and_pool": [
+    "0x8009E1E0",
+    "0x800A4038"
+   ]
+  },
+  {
+   "addr": "0x8001A17C",
+   "name": "pe6_init",
+   "sig": "void(void)",
+   "cc": "AAPCS, ARM state",
+   "conf": "MEDIUM",
+   "evidence": "PE6 mask 0x40 mode 1 pull 2, set high, arms timer 0x80003E0C(0x801828EC,1e6); role U",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x8001A17C",
+   "binary_offset_in_image": "0x1A17C",
+   "extent_words": 22,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x800154D4",
+    "0x80015610"
+   ],
+   "callees": [
+    "0x80003E0C",
+    "0x80010E74",
+    "0x80010EC0"
+   ],
+   "referenced_globals_and_pool": [
+    "0x8009E2C8",
+    "0x8009E2D8",
+    "0x801828EC",
+    "0x80182904"
+   ]
+  },
+  {
+   "addr": "0x8001D6F4",
+   "name": "pe6_write",
+   "sig": "void(int)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "PE_DAT bit 0x40 set/clear (V10: genuinely PE6; V9 naming correction does not apply)",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x8001D6F4",
+   "binary_offset_in_image": "0x1D6F4",
+   "extent_words": 8,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x800154DC",
+    "0x8001550C",
+    "0x80015534",
+    "0x8001561C",
+    "0x80015694",
+    "0x8001A2F8",
+    "0x8001C400"
+   ],
+   "callees": [],
+   "referenced_globals_and_pool": [
+    "0x801B1FB8"
+   ]
+  },
+  {
+   "addr": "0x80012520",
+   "name": "front_panel_init",
+   "sig": "void(void)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "PD17-19 out, PD11-12 in, PE11 in (pull 2), PD17-19 cleared",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x80012520",
+   "binary_offset_in_image": "0x12520",
+   "extent_words": 94,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x80010518",
+    "0x800155F8"
+   ],
+   "callees": [
+    "0x80003E0C",
+    "0x80010E74",
+    "0x80010EB0"
+   ],
+   "referenced_globals_and_pool": [
+    "0x8009E2D8",
+    "0x801828F8",
+    "0x80182904"
+   ]
+  },
+  {
+   "addr": "0x80012934",
+   "name": "panel_shift24",
+   "sig": "void(uint32_t)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "24-bit shift: PD17 data, PD19 clock, PD18 latch",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x80012934",
+   "binary_offset_in_image": "0x12934",
+   "extent_words": 28,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x800126DC",
+    "0x8001270C",
+    "0x80012750"
+   ],
+   "callees": [],
+   "referenced_globals_and_pool": [
+    "0x8009E310",
+    "0x8009E398",
+    "0x801B1FB8",
+    "0x801F19F0",
+    "0x801F1C08"
+   ]
+  },
+  {
+   "addr": "0x80012698",
+   "name": "panel_matrix_scan",
+   "sig": "uint32_t(void)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "8 columns x rows PD11/PD12, code=row*8-8+col+2",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x80012698",
+   "binary_offset_in_image": "0x12698",
+   "extent_words": 35,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x800127BC",
+    "0x80015628",
+    "0x8001A264"
+   ],
+   "callees": [
+    "0x8000979C",
+    "0x8000A908",
+    "0x80012934"
+   ],
+   "referenced_globals_and_pool": [
+    "0x8009E2D8",
+    "0x801828F8",
+    "0x801B1FB8"
+   ]
+  },
+  {
+   "addr": "0x8000979C",
+   "name": "panel_direct_read",
+   "sig": "uint32_t(void)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "PD_DAT bit11 ->1, bit12 ->2",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x8000979C",
+   "binary_offset_in_image": "0x979C",
+   "extent_words": 8,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x8001269C",
+    "0x800127AC",
+    "0x800127FC"
+   ],
+   "callees": [],
+   "referenced_globals_and_pool": [
+    "0x8009E318",
+    "0x80183110",
+    "0x801B1FB8",
+    "0x801DBA28",
+    "0x801DF4C0"
+   ]
+  },
+  {
+   "addr": "0x8001D970",
+   "name": "timer1_init",
+   "sig": "void(void)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "0x01C20C20: INTV=0xFFFFFFFF, CTRL 0x34/0x36/|1; CUR at +8 counts down (3 MHz)",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x8001D970",
+   "binary_offset_in_image": "0x1D970",
+   "extent_words": 24,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x800154E0"
+   ],
+   "callees": [],
+   "referenced_globals_and_pool": [
+    "0x8009E840",
+    "0x8009E888"
+   ]
+  },
+  {
+   "addr": "0x8000A8DC",
+   "name": "delay_ms",
+   "sig": "void(uint32_t)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "ms*1000*3 ticks",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x8000A8DC",
+   "binary_offset_in_image": "0xA8DC",
+   "extent_words": 11,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x80001214",
+    "0x800012C0",
+    "0x800019B0",
+    "0x800019DC",
+    "0x80002610",
+    "0x800026EC",
+    "0x80002710",
+    "0x8000276C",
+    "0x80002938",
+    "0x80003818",
+    "0x80003BFC",
+    "0x80003C34",
+    "0x800053B4",
+    "0x80005444",
+    "0x8000545C",
+    "0x80005954",
+    "0x8000E720",
+    "0x8000E7AC",
+    "0x8001516C",
+    "0x80015598",
+    "0x8001568C",
+    "0x800156D0",
+    "0x800156E0",
+    "0x8001915C",
+    "0x800191D8",
+    "0x80019244",
+    "0x80019ED0",
+    "0x8001A030",
+    "0x8001A0D8",
+    "0x8001D020",
+    "0x8001DC40",
+    "0x8001DFC4",
+    "0x8001E138",
+    "0x8001FDEC"
+   ],
+   "callees": [
+    "0x8001D95C"
+   ],
+   "referenced_globals_and_pool": []
+  },
+  {
+   "addr": "0x8000A908",
+   "name": "delay_us",
+   "sig": "void(uint32_t)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "us*3 ticks",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x8000A908",
+   "binary_offset_in_image": "0xA908",
+   "extent_words": 10,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x80002530",
+    "0x80002654",
+    "0x8000F878",
+    "0x8000F8AC",
+    "0x80011B7C",
+    "0x80011BE0",
+    "0x800126E4",
+    "0x80019820",
+    "0x80019A8C",
+    "0x8001D6BC",
+    "0x8001D6D0",
+    "0x8001DA70",
+    "0x8001DE98",
+    "0x8001DF80",
+    "0x8001E130",
+    "0x8001E1EC",
+    "0x8001E28C"
+   ],
+   "callees": [
+    "0x8001D95C"
+   ],
+   "referenced_globals_and_pool": []
+  },
+  {
+   "addr": "0x8001FE88",
+   "name": "usb_set_mode",
+   "sig": "int(uint32_t mode)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "stores mode byte, MUSB init, POWER|=0x20 (HSEN), SOFTCONN set at end, irq_register(1,26)",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x8001FE88",
+   "binary_offset_in_image": "0x1FE88",
+   "extent_words": 64,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x8001FDE4",
+    "0x8001FE3C"
+   ],
+   "callees": [
+    "0x80001894",
+    "0x80003F90",
+    "0x80004058",
+    "0x80004130",
+    "0x80004418",
+    "0x80004434",
+    "0x80004450",
+    "0x800044A4",
+    "0x8000453C",
+    "0x80004578",
+    "0x8000458C",
+    "0x800045B0",
+    "0x800045C4",
+    "0x80004604",
+    "0x80004654",
+    "0x80004718",
+    "0x8001D57C",
+    "0x8001D710",
+    "0x800207D8"
+   ],
+   "referenced_globals_and_pool": [
+    "0x800204A8",
+    "0x8009E590"
+   ]
+  },
+  {
+   "addr": "0x80020040",
+   "name": "usb_ep_write",
+   "sig": "int(ep,buf,len)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "polls TXPKTRDY <=10M iterations before each packet; packet size=[0x8009E5B0+4*ep]; returns 0 ok, -1 if inactive",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x80020040",
+   "binary_offset_in_image": "0x20040",
+   "extent_words": 51,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x80003E40",
+    "0x800047B8",
+    "0x8001FC3C"
+   ],
+   "callees": [
+    "0x800042E0",
+    "0x800043B8",
+    "0x800044F8",
+    "0x80004708",
+    "0x80004754",
+    "0x80004764"
+   ],
+   "referenced_globals_and_pool": [
+    "0x8009E590",
+    "0x8009E5B0",
+    "0x801F1FC8"
+   ]
+  },
+  {
+   "addr": "0x8000430C",
+   "name": "usb_get_speed",
+   "sig": "int(void)",
+   "cc": "AAPCS, ARM state",
+   "conf": "HIGH",
+   "evidence": "POWER bit4 (HSMODE) -> 3 else 2",
+   "assumptions": "",
+   "version": "V2.0.5-III",
+   "runtime_addr": "0x8000430C",
+   "binary_offset_in_image": "0x430C",
+   "extent_words": 6,
+   "extent_source": "heuristic_first_unconditional_return",
+   "callers": [
+    "0x800205A4"
+   ],
+   "callees": [],
+   "referenced_globals_and_pool": []
+  }
+ ]
+}

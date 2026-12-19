@@ -1,0 +1,173 @@
+{
+ "format": "dso2512g-patch/1",
+ "name": "gen3-v205III-usb-cdc-key-extension",
+ "status": "NOT_PHYSICALLY_VALIDATED",
+ "accepted_base_sha256": [
+  "34ea72acf71454fb8a9170666cfd148e84dbccf53305fc79a118c25b59f6be9a"
+ ],
+ "orig_body_len": 648160,
+ "append": {
+  "body_offset": "0x9f000",
+  "payload_file": "gen3_append.bin",
+  "payload_sha256": "ef810aaa0df8051290b44a92277433dd910f68de2d1306970ce63b30a939d21a"
+ },
+ "edits": [
+  {
+   "addr": "0x800000C0",
+   "expect": "a4df0900",
+   "new": "40ef0900",
+   "note": "scatter table start (relative to 0x800000C0): new 5-entry table"
+  },
+  {
+   "addr": "0x800000C4",
+   "expect": "d4df0900",
+   "new": "90ef0900",
+   "note": "scatter table end"
+  },
+  {
+   "addr": "0x80005350",
+   "expect": "b0882081",
+   "new": "00102181",
+   "note": "C-library heap base moved above the extension region"
+  },
+  {
+   "addr": "0x8000E72C",
+   "expect": "a70900eb",
+   "new": "5aea47eb",
+   "note": "key consumer call site 1 (UI loop @0x8000E724)"
+  },
+  {
+   "addr": "0x800157B0",
+   "expect": "86edffeb",
+   "new": "39ce47eb",
+   "note": "key consumer call site 2 (main loop @0x800157A4)"
+  },
+  {
+   "addr": "0x8001589C",
+   "expect": "f606000b",
+   "new": "a5d2470b",
+   "note": "[conditional bleq, EQ preserved] main-loop call site 1 of acquisition worker 0x8001747C (bleq): wrapper snapshots the stock buffers right after the call"
+  },
+  {
+   "addr": "0x80015A38",
+   "expect": "8f06000b",
+   "new": "3ed2470b",
+   "note": "[conditional bleq, EQ preserved] main-loop call site 2 of acquisition worker 0x8001747C (bleq)"
+  },
+  {
+   "addr": "0x80015A74",
+   "expect": "001100eb",
+   "new": "61cd47eb",
+   "note": "main-loop service hook (chains to original callee)"
+  },
+  {
+   "addr": "0x80018D7C",
+   "expect": "fe1b00ea",
+   "new": "a4c047ea",
+   "note": "[plain b, no link] R8 tail branch into the stock modal USB screen: save lr + settings[0x134], then continue into the original function"
+  },
+  {
+   "addr": "0x8001FDE4",
+   "expect": "270000eb",
+   "new": "43a647eb",
+   "note": "USB screen: usb_set_mode(4) -> CDC selection"
+  },
+  {
+   "addr": "0x8001FDFC",
+   "expect": "f3c3ffeb",
+   "new": "e1aa47eb",
+   "note": "key consumer call site 3 (USB-screen loop @0x8001FDF0): services transport, original consumer"
+  },
+  {
+   "addr": "0x8001FE10",
+   "expect": "f6ffffea",
+   "new": "8ea447ea",
+   "note": "[plain b, no link] R8 USB-screen loop back-edge: exits the screen (non-modal CDC, #MODE,LIVE) only when explicitly requested"
+  },
+  {
+   "addr": "0x8001FE3C",
+   "expect": "110000eb",
+   "new": "2da647eb",
+   "note": "USB helper (called from 0x8000E64C): usb_set_mode(4) -> CDC selection"
+  },
+  {
+   "addr": "0x80020524",
+   "expect": "1390ffeb",
+   "new": "90a347eb",
+   "note": "USB bus-reset branch (ISR): wrapper calls the original 0x80004578 then counts the reset for connection-epoch flushing"
+  },
+  {
+   "addr": "0x800205C8",
+   "expect": "02ffffeb",
+   "new": "c2a347eb",
+   "note": "USB ISR EP0 branch: wrapper corrects RAM bulk-endpoint wMaxPacketSize for the live speed, then calls the original EP0 handler"
+  },
+  {
+   "addr": "0x80020698",
+   "expect": "5ffdffeb",
+   "new": "dda247eb",
+   "note": "USB ISR mode-2 RX: stock CDC echo replaced by ring push"
+  }
+ ],
+ "layout": {
+  "ext_end": "0x8120df50",
+  "ext_reserved_end": "0x81211000",
+  "ext_runtime": "0x81209000",
+  "ext_image_bytes": 7168,
+  "bss": [
+   "0x8120ac00",
+   "0x8120df50"
+  ],
+  "heap_base": "0x81211000",
+  "symbols": {
+   "__bss_end": "0x8120df50",
+   "__bss_start": "0x8120ac00",
+   "__ext_end": "0x8120df50",
+   "__ext_image_end": "0x8120ac00",
+   "__ext_reserved_end": "0x81211000",
+   "gen3_acq_refresh": "0x8120a338",
+   "gen3_cmd_service": "0x81209ab4",
+   "gen3_key_clear": "0x8120906c",
+   "gen3_key_inject": "0x81209088",
+   "gen3_parse_u32": "0x81209a50",
+   "gen3_reply": "0x812099e8",
+   "gen3_reply_busy": "0x812099c0",
+   "gen3_screen_backedge": "0x81209050",
+   "gen3_screen_enter": "0x81209014",
+   "gen3_screen_exit_check": "0x812097e8",
+   "gen3_screen_f134": "0x8120ae0d",
+   "gen3_screen_lr": "0x8120ae10",
+   "gen3_screen_valid": "0x8120ae0c",
+   "gen3_service": "0x8120a978",
+   "gen3_service_tramp": "0x81209000",
+   "gen3_take_key": "0x8120909c",
+   "gen3_take_key_usbscreen": "0x8120a988",
+   "gen3_usb_bus_reset": "0x8120936c",
+   "gen3_usb_desc_sync": "0x8120939c",
+   "gen3_usb_ep0": "0x812094d8",
+   "gen3_usb_epoch": "0x812094ec",
+   "gen3_usb_live_active": "0x812097d8",
+   "gen3_usb_msc_selected": "0x81209760",
+   "gen3_usb_request_live": "0x81209770",
+   "gen3_usb_request_msc": "0x81209740",
+   "gen3_usb_rx_byte": "0x812092b0",
+   "gen3_usb_rx_isr": "0x81209214",
+   "gen3_usb_screen_key": "0x812098b0",
+   "gen3_usb_select_mode": "0x812096f8",
+   "gen3_usb_service": "0x81209520",
+   "gen3_usb_tx": "0x81209300",
+   "gen3_usb_tx_space": "0x812094fc",
+   "gen3_wav3_busy": "0x8120a50c",
+   "gen3_wav3_command": "0x8120a680",
+   "gen3_wav3_modal": "0x8120a4f8",
+   "gen3_wav3_pump": "0x8120a554",
+   "gen3_wav3_reset": "0x8120a534",
+   "gen3_wave_busy": "0x81209f88",
+   "gen3_wave_command": "0x8120a148",
+   "gen3_wave_header": "0x81209e64",
+   "gen3_wave_pump": "0x81209fe8",
+   "gen3_wave_reset": "0x81209fb0"
+  }
+ },
+ "result_sha256": "142f13148762faf918d6e705ea1cc3cf72d62874f3962116f99b2e07e1c7f014"
+}

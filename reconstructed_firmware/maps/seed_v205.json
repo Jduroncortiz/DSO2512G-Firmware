@@ -1,0 +1,275 @@
+[
+{
+"addr": "0x80010DD0",
+"name": "take_key_event",
+"sig": "uint32_t(void)  [returns mailbox byte, 0=none]",
+"cc": "AAPCS, ARM state (target of bl at 0x8000E72C/0x800157B0/0x8001FDFC), leaf: no stack frame, clobbers r0-r3 only, lr untouched",
+"conf": "HIGH",
+"evidence": "disasm 0x80010DD0..0x80010DFC: reads+clears byte @0x8009E2DD; if sysParm[0x142]!=0 returns 0 and clears flag",
+"assumptions": "flag meaning unknown",
+"end": "0x80010E00"
+},
+{
+"addr": "0x80012764",
+"name": "key_scan_primary",
+"sig": "void(void)",
+"cc": "AAPCS ARM (bl target); writes mailbox @0x80012844/0x80012884/0x800128D4",
+"conf": "MEDIUM",
+"evidence": "stores [0x8009E2D8+5] = code|0x80 (+0x40 if 0x800097C0()!=0)",
+"assumptions": "code table not decoded",
+"end": "0x800129D4"
+},
+{
+"addr": "0x8001A1E4",
+"name": "key_scan_secondary",
+"sig": "void(void)",
+"cc": "AAPCS ARM (bl target); writes mailbox @0x8001A2A8/0x8001A2D0",
+"conf": "MEDIUM",
+"evidence": "stores 1 / 0x81 into mailbox",
+"assumptions": "source (rotary/encoder?) unverified",
+"end": "0x8001A33C"
+},
+{
+"addr": "0x8000198C",
+"name": "lcd_gpio_init",
+"sig": "void(void)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "PD cfg mask 0x7FF mode 1 (0x80010E74), 100 ms, set PD10/PD8/PD9, 10 ms, tail call lcd_controller_init",
+"assumptions": ""
+},
+{
+"addr": "0x80014EEC",
+"name": "lcd_controller_init",
+"sig": "void(void)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "81 events decoded from ARM instructions (tools/extract_lcd_init.py); equals skysurf R02 lcd_model.c",
+"assumptions": ""
+},
+{
+"addr": "0x80015194",
+"name": "lcd_window",
+"sig": "void(x,y,w,h)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "cmd 0x2A + 2x16-bit, cmd 0x2B + 2x16-bit",
+"assumptions": ""
+},
+{
+"addr": "0x80015220",
+"name": "lcd_cmd",
+"sig": "void(uint8_t)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "PD_DAT=(PD_DAT&~0x7FF)|c; |=WR; |=RS|CS",
+"assumptions": ""
+},
+{
+"addr": "0x80015250",
+"name": "lcd_data",
+"sig": "void(uint8_t)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "PD_DAT=(PD_DAT&~0x5FF)|d|RS; |=WR; |=CS",
+"assumptions": ""
+},
+{
+"addr": "0x80015284",
+"name": "lcd_pixel565",
+"sig": "void(uint16_t)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "two bytes, WR edge each, image saved at 0x8009E1E0",
+"assumptions": ""
+},
+{
+"addr": "0x800152D0",
+"name": "lcd_pixels_begin",
+"sig": "void(void)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "clear CS (PD_DAT), save PD_DAT to 0x8009E1E0",
+"assumptions": ""
+},
+{
+"addr": "0x80015300",
+"name": "lcd_pixels_end",
+"sig": "void(void)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "set CS",
+"assumptions": ""
+},
+{
+"addr": "0x8001165C",
+"name": "lcd_flush_framebuffer",
+"sig": "void(void)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "window 0,0,320,240, cmd 0x2C, framebuffer 0x80183110 row stride 0x280, RGB565",
+"assumptions": ""
+},
+{
+"addr": "0x80010E74",
+"name": "gpio_config",
+"sig": "void(port,mask,mode,pull,drive)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "CFG 4 bits/pin (0x80010ED0), PUL 2 bits/pin at +0x1C/+0x20 (0x80010F90)",
+"assumptions": ""
+},
+{
+"addr": "0x80010EB0",
+"name": "gpio_clear",
+"sig": "void(port,mask)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "DAT &= ~mask",
+"assumptions": ""
+},
+{
+"addr": "0x80010EC0",
+"name": "gpio_set",
+"sig": "void(port,mask)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "DAT |= mask",
+"assumptions": ""
+},
+{
+"addr": "0x8001AC40",
+"name": "pwm1_init_pf5",
+"sig": "void(void)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "PF5 mode 4, config {ch1, 10000, duty0, en} at 0x800A4038, tail 0x80001BEC",
+"assumptions": ""
+},
+{
+"addr": "0x8001ABE8",
+"name": "pwm0_init_pe12",
+"sig": "void(void)",
+"cc": "AAPCS, ARM state",
+"conf": "MEDIUM",
+"evidence": "PE12 mode 4 pull 2, config {0,0x28A,..} at 0x800A4028; role unverified",
+"assumptions": ""
+},
+{
+"addr": "0x80015208",
+"name": "pwm1_set_duty",
+"sig": "void(uint32_t)",
+"cc": "AAPCS, ARM state",
+"conf": "MEDIUM",
+"evidence": "stores [0x800A4038+8]=r0 then 0x80001C7C(cfg); probable backlight",
+"assumptions": ""
+},
+{
+"addr": "0x8001A17C",
+"name": "pe6_init",
+"sig": "void(void)",
+"cc": "AAPCS, ARM state",
+"conf": "MEDIUM",
+"evidence": "PE6 mask 0x40 mode 1 pull 2, set high, arms timer 0x80003E0C(0x801828EC,1e6); role U",
+"assumptions": ""
+},
+{
+"addr": "0x8001D6F4",
+"name": "pe6_write",
+"sig": "void(int)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "PE_DAT bit 0x40 set/clear (V10: genuinely PE6; V9 naming correction does not apply)",
+"assumptions": ""
+},
+{
+"addr": "0x80012520",
+"name": "front_panel_init",
+"sig": "void(void)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "PD17-19 out, PD11-12 in, PE11 in (pull 2), PD17-19 cleared",
+"assumptions": ""
+},
+{
+"addr": "0x80012934",
+"name": "panel_shift24",
+"sig": "void(uint32_t)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "24-bit shift: PD17 data, PD19 clock, PD18 latch",
+"assumptions": ""
+},
+{
+"addr": "0x80012698",
+"name": "panel_matrix_scan",
+"sig": "uint32_t(void)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "8 columns x rows PD11/PD12, code=row*8-8+col+2",
+"assumptions": ""
+},
+{
+"addr": "0x8000979C",
+"name": "panel_direct_read",
+"sig": "uint32_t(void)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "PD_DAT bit11 ->1, bit12 ->2",
+"assumptions": ""
+},
+{
+"addr": "0x8001D970",
+"name": "timer1_init",
+"sig": "void(void)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "0x01C20C20: INTV=0xFFFFFFFF, CTRL 0x34/0x36/|1; CUR at +8 counts down (3 MHz)",
+"assumptions": ""
+},
+{
+"addr": "0x8000A8DC",
+"name": "delay_ms",
+"sig": "void(uint32_t)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "ms*1000*3 ticks",
+"assumptions": ""
+},
+{
+"addr": "0x8000A908",
+"name": "delay_us",
+"sig": "void(uint32_t)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "us*3 ticks",
+"assumptions": ""
+},
+{
+"addr": "0x8001FE88",
+"name": "usb_set_mode",
+"sig": "int(uint32_t mode)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "stores mode byte, MUSB init, POWER|=0x20 (HSEN), SOFTCONN set at end, irq_register(1,26)",
+"assumptions": ""
+},
+{
+"addr": "0x80020040",
+"name": "usb_ep_write",
+"sig": "int(ep,buf,len)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "polls TXPKTRDY <=10M iterations before each packet; packet size=[0x8009E5B0+4*ep]; returns 0 ok, -1 if inactive",
+"assumptions": ""
+},
+{
+"addr": "0x8000430C",
+"name": "usb_get_speed",
+"sig": "int(void)",
+"cc": "AAPCS, ARM state",
+"conf": "HIGH",
+"evidence": "POWER bit4 (HSMODE) -> 3 else 2",
+"assumptions": ""
+}
+]

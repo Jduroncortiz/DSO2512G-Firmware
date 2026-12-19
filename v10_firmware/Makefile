@@ -1,0 +1,42 @@
+# V10 minimal firmware + shared F1C100s layer. Toolchain selection: see ../toolchain.mk (TOOLCHAIN=gcc|clang, CC/LD/OBJCOPY/OBJDUMP/SIZE/NM independent).
+include ../toolchain.mk
+.DEFAULT_GOAL := all
+SH := shared_f1c100s
+BD := boards/v10_pcb1011
+CFLAGS := -mcpu=arm926ej-s -marm -mfloat-abi=soft -ffreestanding -fno-builtin -fno-common -ffunction-sections -fdata-sections -fno-stack-protector -Os -Wall -Wextra -Werror -I$(SH)/include -I$(BD)
+OUT := out
+# Stock-derived LCD init table (NOT shipped in the public archive): generated locally from YOUR compatible stock body, e.g.
+#   make STOCK_BODY=/path/stock_body.bin      (or provide your own file: make LCD_INIT_SEQ=/path/lcd_init_seq.c)
+STOCK_BODY ?=
+LCD_INIT_SEQ ?= stock_derived/generated/lcd_init_seq.c
+SRCS := $(SH)/src/f1c100s_pio.c $(SH)/src/f1c100s_timer.c $(SH)/src/lcd_ctrl.c $(LCD_INIT_SEQ) $(SH)/src/f1c100s_pwm.c $(SH)/src/f1c100s_uart.c $(SH)/src/f1c100s_spi.c $(SH)/src/fpga_sample.c $(SH)/src/acq_plan.c $(SH)/src/gfx.c $(SH)/src/aeabi_div.c $(BD)/board_lcd.c $(BD)/board_panel.c $(BD)/board_fpga.c targets/lcd_bringup/main.c
+OBJS := $(patsubst %.c,$(OUT)/%.o,$(SRCS)) $(OUT)/start.o
+all: lcd_bringup
+ifneq ($(STOCK_BODY),)
+$(LCD_INIT_SEQ): $(STOCK_BODY) tools/extract_lcd_init.py
+	python3 -I tools/extract_lcd_init.py $(STOCK_BODY) --c -o $@
+else
+$(LCD_INIT_SEQ):
+	@echo 'ERROR: $(LCD_INIT_SEQ) is missing. Track A needs the stock-derived LCD init table, which is not distributed.'; \
+	 echo '       Generate it from your own compatible V2.0.5-III application body:  make STOCK_BODY=/path/to/stock_body.bin'; \
+	 echo '       (see stock_derived/README.md and ../COMPATIBILITY.md)'; false
+endif
+$(OUT)/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(OUT)/start.o: targets/lcd_bringup/start.S
+	@mkdir -p $(OUT)
+	$(CC) $(CFLAGS) -c $< -o $@
+# EXPERIMENTAL, NOT physically validated, not a flash image (no .EXE/EXEC header is produced)
+lcd_bringup: $(OBJS)
+	$(LD) $(LDCOMMON) -T targets/lcd_bringup/lcd_bringup.ld -Map=$(OUT)/lcd_bringup.map $(OBJS) -o $(OUT)/lcd_bringup.elf
+	$(SIZE) $(OUT)/lcd_bringup.elf; $(OBJCOPY) -O binary $(OUT)/lcd_bringup.elf $(OUT)/lcd_bringup.bin; $(OBJDUMP) -d $(OUT)/lcd_bringup.elf > $(OUT)/lcd_bringup.dis
+undef: lcd_bringup
+	@$(NM) -u $(OUT)/lcd_bringup.elf | tee $(OUT)/undefined.txt; test ! -s $(OUT)/undefined.txt && echo 'no undefined symbols'
+hosttest: $(LCD_INIT_SEQ)
+	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -DF1C_HOST_TEST -I$(SH)/include -I$(BD) tests/test_v10_host.c $(SH)/src/*.c $(LCD_INIT_SEQ) $(BD)/*.c -o $(OUT)/test_v10_host 2>&1 && $(OUT)/test_v10_host
+clean:
+	rm -rf $(OUT)
+hosttest-r5: $(LCD_INIT_SEQ)
+	@mkdir -p $(OUT)
+	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -DF1C_HOST_TEST -I$(SH)/include -I$(BD) tests/test_r5_host.c $(SH)/src/f1c100s_pio.c $(SH)/src/f1c100s_timer.c $(SH)/src/f1c100s_spi.c $(SH)/src/f1c100s_uart.c $(SH)/src/f1c100s_pwm.c $(SH)/src/fpga_sample.c $(SH)/src/acq_plan.c $(SH)/src/gfx.c $(SH)/src/lcd_ctrl.c $(LCD_INIT_SEQ) $(SH)/src/aeabi_div.c $(BD)/board_fpga.c -o $(OUT)/test_r5_host && $(OUT)/test_r5_host
