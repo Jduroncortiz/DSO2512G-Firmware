@@ -42,7 +42,7 @@ hosttest-r5: $(LCD_INIT_SEQ)
 	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -DF1C_HOST_TEST -I$(SH)/include -I$(BD) tests/test_r5_host.c $(SH)/src/f1c100s_pio.c $(SH)/src/f1c100s_timer.c $(SH)/src/f1c100s_spi.c $(SH)/src/f1c100s_uart.c $(SH)/src/f1c100s_pwm.c $(SH)/src/fpga_sample.c $(SH)/src/acq_plan.c $(SH)/src/gfx.c $(SH)/src/lcd_ctrl.c $(LCD_INIT_SEQ) $(SH)/src/aeabi_div.c $(BD)/board_fpga.c -o $(OUT)/test_r5_host && $(OUT)/test_r5_host
 
 # ---- R9 native application (EXPERIMENTAL, NOT physically validated; no flash image) ----
-APP_SRCS := $(SH)/src/f1c100s_pio.c $(SH)/src/f1c100s_timer.c $(SH)/src/lcd_ctrl.c $(LCD_INIT_SEQ) $(SH)/src/f1c100s_pwm.c $(SH)/src/f1c100s_uart.c $(SH)/src/f1c100s_spi.c $(SH)/src/fpga_sample.c $(SH)/src/acq_plan.c $(SH)/src/acq_ctrl.c $(SH)/src/acq_session.c $(SH)/src/acq_settings.c $(SH)/src/acq_derive.c $(SH)/src/acq_timebase.c $(SH)/src/acq_trig.c $(SH)/src/frontend.c $(SH)/src/nor_ro.c $(SH)/src/nvm_cal.c $(SH)/src/meas_acc.c $(SH)/src/gfx.c $(SH)/src/aeabi_div.c $(BD)/board_lcd.c $(BD)/board_panel.c $(BD)/board_fpga.c targets/v10_app/app.c targets/v10_app/app_view.c targets/v10_app/main.c
+APP_SRCS := $(SH)/src/nor_ro.c $(SH)/src/f1c100s_pio.c $(SH)/src/f1c100s_timer.c $(SH)/src/lcd_ctrl.c $(LCD_INIT_SEQ) $(SH)/src/f1c100s_pwm.c $(SH)/src/f1c100s_uart.c $(SH)/src/f1c100s_spi.c $(SH)/src/fpga_sample.c $(SH)/src/acq_plan.c $(SH)/src/acq_ctrl.c $(SH)/src/acq_session.c $(SH)/src/acq_settings.c $(SH)/src/acq_derive.c $(SH)/src/acq_timebase.c $(SH)/src/acq_trig.c $(SH)/src/frontend.c $(SH)/src/nvm_cal.c $(SH)/src/meas_acc.c $(SH)/src/gfx.c $(SH)/src/aeabi_div.c $(BD)/board_lcd.c $(BD)/board_panel.c $(BD)/board_fpga.c targets/v10_app/app.c targets/v10_app/app_view.c targets/v10_app/main.c
 APP_OBJS := $(patsubst %.c,$(OUT)/%.o,$(APP_SRCS)) $(OUT)/start.o
 LIBGCC := $(shell $(CC) -mcpu=arm926ej-s -marm -mfloat-abi=soft -print-libgcc-file-name)   # GCC runtime (soft-float IEEE helpers used by acq_derive.c); linked only into v10_app
 v10_app: $(APP_OBJS)
@@ -52,18 +52,22 @@ undef-app: v10_app
 	@$(NM) -u $(OUT)/v10_app.elf | tee $(OUT)/undefined_app.txt; test ! -s $(OUT)/undefined_app.txt && echo 'no undefined symbols'
 hosttest-r12:
 	@mkdir -p $(OUT)
-	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include tests/test_r12_host.c $(SH)/src/frontend.c -o $(OUT)/test_r12_host && $(OUT)/test_r12_host
+	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include tests/test_r12_host.c $(SH)/src/frontend.c $(SH)/src/nvm_cal.c -o $(OUT)/test_r12_host && $(OUT)/test_r12_host
 	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include tests/test_r12_trig_host.c $(SH)/src/acq_trig.c $(SH)/src/acq_ctrl.c $(SH)/src/acq_settings.c $(SH)/src/acq_derive.c $(SH)/src/acq_timebase.c $(SH)/src/acq_plan.c $(SH)/src/fpga_sample.c $(SH)/src/aeabi_div.c -o $(OUT)/test_r12_trig_host && $(OUT)/test_r12_trig_host
-	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include -I$(BD) -Itargets/v10_app tests/test_r12_app_host.c targets/v10_app/app.c $(SH)/src/acq_session.c $(SH)/src/acq_plan.c $(SH)/src/fpga_sample.c $(SH)/src/meas_acc.c $(SH)/src/acq_settings.c $(SH)/src/acq_derive.c $(SH)/src/acq_timebase.c $(SH)/src/acq_trig.c $(SH)/src/frontend.c $(SH)/src/acq_ctrl.c $(SH)/src/aeabi_div.c -o $(OUT)/test_r12_app_host && $(OUT)/test_r12_app_host
+	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include -I$(BD) -Itargets/v10_app tests/test_r12_app_host.c targets/v10_app/app.c $(SH)/src/acq_session.c $(SH)/src/acq_plan.c $(SH)/src/fpga_sample.c $(SH)/src/meas_acc.c $(SH)/src/acq_settings.c $(SH)/src/acq_derive.c $(SH)/src/acq_timebase.c $(SH)/src/acq_trig.c $(SH)/src/frontend.c $(SH)/src/nvm_cal.c $(SH)/src/acq_ctrl.c $(SH)/src/aeabi_div.c -o $(OUT)/test_r12_app_host && $(OUT)/test_r12_app_host
 
 hosttest-r13:
 	@mkdir -p $(OUT)
-	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -DF1C_HOST_TEST -I$(SH)/include tests/test_r13_nvm_host.c $(SH)/src/nor_ro.c $(SH)/src/nvm_cal.c $(SH)/src/frontend.c $(SH)/src/f1c100s_spi.c $(SH)/src/f1c100s_pio.c -o $(OUT)/test_r13_nvm_host && $(OUT)/test_r13_nvm_host
+	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -DF1C_HOST_TEST -I$(SH)/include tests/test_r13_nvm_host.c $(SH)/src/nor_ro.c $(SH)/src/frontend.c $(SH)/src/nvm_cal.c $(SH)/src/f1c100s_spi.c $(SH)/src/f1c100s_pio.c -o $(OUT)/test_r13_nvm_host && $(OUT)/test_r13_nvm_host
+
+hosttest-r13wf:
+	@mkdir -p $(OUT)
+	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include tests/test_r13_wf_host.c $(SH)/src/wf.c $(SH)/src/acq_ctrl.c -o $(OUT)/test_r13_wf_host && $(OUT)/test_r13_wf_host
 
 hosttest-r10:
 	@mkdir -p $(OUT)
-	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include -I$(BD) -Itargets/v10_app tests/test_r10_host.c targets/v10_app/app.c $(SH)/src/acq_session.c $(SH)/src/acq_plan.c $(SH)/src/fpga_sample.c $(SH)/src/meas_acc.c $(SH)/src/acq_settings.c $(SH)/src/acq_derive.c $(SH)/src/acq_timebase.c $(SH)/src/acq_trig.c $(SH)/src/frontend.c $(SH)/src/acq_ctrl.c $(SH)/src/aeabi_div.c -o $(OUT)/test_r10_host && $(OUT)/test_r10_host && $(OUT)/test_r10_host tests/vectors/r11_vectors.txt
+	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include -I$(BD) -Itargets/v10_app tests/test_r10_host.c targets/v10_app/app.c $(SH)/src/acq_session.c $(SH)/src/acq_plan.c $(SH)/src/fpga_sample.c $(SH)/src/meas_acc.c $(SH)/src/acq_settings.c $(SH)/src/acq_derive.c $(SH)/src/acq_timebase.c $(SH)/src/acq_trig.c $(SH)/src/frontend.c $(SH)/src/nvm_cal.c $(SH)/src/acq_ctrl.c $(SH)/src/aeabi_div.c -o $(OUT)/test_r10_host && $(OUT)/test_r10_host && $(OUT)/test_r10_host tests/vectors/r11_vectors.txt
 
 hosttest-r9:
 	@mkdir -p $(OUT)
-	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include -I$(BD) -Itargets/v10_app tests/test_r9_host.c targets/v10_app/app.c $(SH)/src/acq_settings.c $(SH)/src/acq_derive.c $(SH)/src/acq_timebase.c $(SH)/src/acq_trig.c $(SH)/src/frontend.c $(SH)/src/acq_ctrl.c $(SH)/src/acq_session.c $(SH)/src/acq_plan.c $(SH)/src/fpga_sample.c $(SH)/src/meas_acc.c $(SH)/src/aeabi_div.c -o $(OUT)/test_r9_host && $(OUT)/test_r9_host
+	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include -I$(BD) -Itargets/v10_app tests/test_r9_host.c targets/v10_app/app.c $(SH)/src/acq_settings.c $(SH)/src/acq_derive.c $(SH)/src/acq_timebase.c $(SH)/src/acq_trig.c $(SH)/src/frontend.c $(SH)/src/nvm_cal.c $(SH)/src/acq_ctrl.c $(SH)/src/acq_session.c $(SH)/src/acq_plan.c $(SH)/src/fpga_sample.c $(SH)/src/meas_acc.c $(SH)/src/aeabi_div.c -o $(OUT)/test_r9_host && $(OUT)/test_r9_host
