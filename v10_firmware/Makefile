@@ -68,6 +68,10 @@ hosttest-r15key:
 	@mkdir -p $(OUT)
 	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include tests/test_r15_mainkey_host.c $(SH)/src/ctl_keys.c -o $(OUT)/test_r15_mainkey_host && $(OUT)/test_r15_mainkey_host
 
+hosttest-r15meas:
+	@mkdir -p $(OUT)
+	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include tests/test_r15_meas_host.c $(SH)/src/meas_stock.c -lm -o $(OUT)/test_r15_meas_host && $(OUT)/test_r15_meas_host
+
 hosttest-r14meas:
 	@mkdir -p $(OUT)
 	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include tests/test_r14_meas_host.c $(SH)/src/meas_time.c -lm -o $(OUT)/test_r14_meas_host && $(OUT)/test_r14_meas_host
