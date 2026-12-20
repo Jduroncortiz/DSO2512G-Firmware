@@ -1,11 +1,12 @@
-/* Display for the V10 application: status lines and a raw-code trace of the last valid CH-A capture (8-bit code 0..255 mapped to the plot height;
- * NO voltage scale, NO time scale: calibration and timebase are U). Text and lines use the shared gfx layer. */
+/* Display for the V10 application (R13): graticule + CH-A/CH-B waveform columns from the display records built by the native waveform pipeline (wf.c: stock
+ * column selection, spike filter, row conversion 255-code). Drawn ONLY when the last acquisition was valid (a->wf_valid); a failed/absent acquisition never shows a trace.
+ * RAW 8-bit codes: NO calibrated voltage axis. Colours, graticule geometry and the trigger marker position are NATIVE choices (stock drawing routine not recovered). */
 #include "app.h"
 #include "gfx.h"
 #define PX 10
-#define PY 40
+#define PY 26
 #define PW 300
-#define PH 150
+#define PH 160      /* 12 x 8 divisions of 25 x 20 px: NATIVE layout (stock LCD mapping not recovered); stock rows 0..255 are scaled to PH */
 static char *u32s(char *o, uint32_t v) { char t[11]; int n = 0; do { t[n++] = (char)('0' + v % 10u); v /= 10u; } while (v); while (n) *o++ = t[--n]; return o; }
 static char *s32s(char *o, int32_t v) { if (v < 0) { *o++ = '-'; return u32s(o, (uint32_t)0 - (uint32_t)v); } return u32s(o, (uint32_t)v); }
 static char *cat(char *o, const char *s) { while (*s) *o++ = *s++; return o; }
@@ -20,36 +21,56 @@ static char *scale_txt(char *o, const struct app *a)
     else { o = u32s(o, d / 1000u); o = cat(o, "KHZ"); }
     return o;
 }
+static int fm_q16(uint32_t b, uint32_t *q) { uint32_t e = (b >> 23) & 0xFFu, m = (b & 0x7FFFFFu) | 0x800000u; int sh; if ((b >> 31) || !e || e == 0xFFu) return -1; sh = (int)e - 127 - 7; *q = sh >= 0 ? (sh > 8 ? 0xFFFFFFFFu : m << sh) : (-sh > 24 ? 0u : m >> -sh); return *q ? 0 : -1; }   /* fm in Q16 */
+static char *volt_txt(char *o, int64_t uv) { if (uv >= 1000000) { o = u32s(o, (uint32_t)(uv / 1000000)); return cat(o, "V"); } o = u32s(o, (uint32_t)(uv / 1000)); return cat(o, "MV"); }
+static int draw_wave(const struct app *a, const struct lcd_backend *b)
+{
+    int r, dx, dy; const struct wf_rec *rec[2]; static const uint16_t col[2] = { 0xFFE0, 0x07FF };
+    if ((r = lcd_fill_rect(b, PX, PY, PW, PH, 0x0000))) return r;
+    for (dx = 0; dx <= 12; dx++) if ((r = gfx_vline(b, PX + (dx == 12 ? PW - 1 : dx * 25), PY, PH, dx == 6 ? 0x5ACB : 0x2104))) return r;
+    for (dy = 0; dy <= 8; dy++) if ((r = gfx_hline(b, PX, PY + (dy == 8 ? PH - 1 : dy * 20), PW, dy == 4 ? 0x5ACB : 0x2104))) return r;
+    if ((r = gfx_rect(b, PX - 1, PY - 1, PW + 2, PH + 2, 0x7BEF))) return r;
+    if (!a->wf_valid) return gfx_text(b, PX + 8, PY + 8, a->wf_err ? "NO VALID WAVEFORM" : "WAITING FOR TRIGGER", 1, 0xFD20, 0x0000) < 0 ? -1 : 0;
+    rec[0] = &a->wfa; rec[1] = &a->wfb;
+    for (int ch = 0; ch < (a->img[2] ? 2 : 1); ch++) {
+        for (unsigned x = (unsigned)(a->img[0xE0] | a->img[0xE1] << 8); x <= (unsigned)(a->img[0xE2] | a->img[0xE3] << 8) && x < WF_COLS; x++) {
+            int y0 = PY + (int)rec[ch]->row_hi[x] * PH / 256, y1 = PY + (int)rec[ch]->row_lo[x] * PH / 256;
+            if (y1 < y0) y1 = y0;
+            if ((r = gfx_vline(b, PX + (int)x, y0, y1 - y0 + 1, col[ch]))) return r;
+        }
+    }
+    { /* trigger marker (INFERENCE I): the capture starts s[0x30] samples before the trigger (acq_ring_start = head - tail), so the trigger sits at column tail/fm */
+        uint32_t q, tail = (uint32_t)a->img[0x30] | (uint32_t)a->img[0x31] << 8 | (uint32_t)a->img[0x32] << 16 | (uint32_t)a->img[0x33] << 24, fm = (uint32_t)a->img[0xE4] | (uint32_t)a->img[0xE5] << 8 | (uint32_t)a->img[0xE6] << 16 | (uint32_t)a->img[0xE7] << 24;
+        if (!fm_q16(fm, &q) && tail < 0x10000u && a->wf_src == 2) { uint64_t c = ((uint64_t)tail << 16) / q; if (c < PW) { if ((r = gfx_vline(b, PX + (int)c, PY, 6, 0xF81F))) return r; } }
+    }
+    return 0;
+}
 int app_view_draw(const struct app *a, const struct lcd_backend *b)
 {
     static const char *const ph[] = { "BOOT", "NO CONFIG", "RUN", "FAULT" };
-    char m[48], *o = m; int r;
+    char m[56], *o = m; int r;
     o = cat(o, ph[a->phase]);
     if (a->phase == APP_RUN && a->use_trig) o = cat(o, !a->fe_ready ? " GATED" : a->img[0] == 2 ? " SGL" : a->img[0] == 1 ? " RUN" : " STOP");
     o = cat(o, " F"); o = u32s(o, a->frames); o = cat(o, " E"); o = s32s(o, a->last_err); *o = 0;
     if ((r = lcd_fill_rect(b, 0, 0, LCD_W, 22, 0x0000))) return r;
     if ((r = gfx_text(b, 4, 4, m, 2, a->phase == APP_FAULT ? 0xF800 : 0xFFFF, 0x0000)) < 0) return r;
-    if (a->cfg_reason == 0 && a->phase != APP_BOOT && a->set.rate_d) { char t[40]; *scale_txt(t, a) = 0; if ((r = gfx_text(b, 150, 4, t, 2, 0x07FF, 0x0000)) < 0) return r; }
-    if ((r = lcd_fill_rect(b, PX, PY, PW, PH, 0x0000))) return r;
-    if ((r = gfx_rect(b, PX - 1, PY - 1, PW + 2, PH + 2, 0x7BEF))) return r;
-    if (a->st.valid) {
-        uint32_t n; const uint8_t *d = acq_session_samples(&a->ses, 0, &n); int px = 0, py = 0;
-        if (!d) return 0;
-        for (int x = 0; x < PW; x++) {
-            uint32_t i = ((uint32_t)x * n) / PW;
-            int y = PY + PH - 1 - (int)((uint32_t)d[i] * (PH - 1) / 255u);
-            if (x && (r = gfx_line(b, PX + px, py, PX + x, y, 0x07E0))) return r;
-            px = x; py = y;
-        }
-        o = m; o = cat(o, "RAW MIN "); o = s32s(o, a->st.vmin); o = cat(o, " MAX "); o = s32s(o, a->st.vmax); *o = 0;
-        if ((r = lcd_fill_rect(b, 0, PY + PH + 6, LCD_W, 18, 0x0000))) return r;
-        if ((r = gfx_text(b, 4, PY + PH + 8, m, 2, 0xFFE0, 0x0000)) < 0) return r;
-        o = m; o = cat(o, "RAW MEAN*N "); o = s32s(o, a->st.sum); o = cat(o, " N "); o = u32s(o, a->st.n); *o = 0;
-        if ((r = lcd_fill_rect(b, 0, PY + PH + 28, LCD_W, 18, 0x0000))) return r;
-        if ((r = gfx_text(b, 4, PY + PH + 30, m, 2, 0xFFE0, 0x0000)) < 0) return r;
-    } else if (a->phase == APP_NO_CONFIG) {
-        o = m; o = cat(o, "NO ACQ CONFIG, REASON "); o = s32s(o, a->cfg_reason); *o = 0;
-        if ((r = gfx_text(b, PX + 8, PY + 8, m, 2, 0xFD20, 0x0000)) < 0) return r;
+    if (a->cfg_reason == 0 && a->phase != APP_BOOT && a->set.rate_d) { char t[40]; *scale_txt(t, a) = 0; if ((r = gfx_text(b, 150, 4, t, 1, 0x07FF, 0x0000)) < 0) return r; }
+    if ((r = draw_wave(a, b))) return r;
+    if ((r = lcd_fill_rect(b, 0, PY + PH + 4, LCD_W, 34, 0x0000))) return r;
+    o = m; o = cat(o, "RAW CODES, NOT CALIBRATED  SRC "); o = cat(o, a->wf_src == 1 ? "ENV" : a->wf_src == 2 ? "BUF" : "-"); *o = 0;
+    if ((r = gfx_text(b, 4, PY + PH + 6, m, 1, 0xFFE0, 0x0000)) < 0) return r;
+    if (a->cfg_reason == 0 && a->phase != APP_BOOT) {
+        int64_t va = (int64_t)(int32_t)((uint32_t)a->img[0x4C] | (uint32_t)a->img[0x4D] << 8 | (uint32_t)a->img[0x4E] << 16 | (uint32_t)a->img[0x4F] << 24);
+        int64_t vb = (int64_t)(int32_t)((uint32_t)a->img[0x90] | (uint32_t)a->img[0x91] << 8 | (uint32_t)a->img[0x92] << 16 | (uint32_t)a->img[0x93] << 24);
+        o = m; o = cat(o, "A "); o = volt_txt(o, va); o = cat(o, "/DIV"); if (a->img[2]) { o = cat(o, "  B "); o = volt_txt(o, vb); o = cat(o, "/DIV"); } *o = 0;   /* units micro-volt per division: INFERENCE (I) */
+        if ((r = gfx_text(b, 4, PY + PH + 16, m, 1, 0xFFFF, 0x0000)) < 0) return r;
     }
-    return gfx_text(b, 4, 224, a->link_ok ? "FPGA LINK OK  NOT VALIDATED" : "FPGA LINK FAIL", 1, a->link_ok ? 0x07E0 : 0xF800, 0x0000) < 0 ? -1 : 0;
+    o = m; o = cat(o, "SET "); o = cat(o, a->nvm_set_state == APP_NVM_FLASH ? "FLASH" : a->nvm_set_state == APP_NVM_DEFAULT_MARKER ? "DEFAULT" : a->nvm_set_state == APP_NVM_READ_ERROR ? "READ ERR" : "BUILTIN");
+    o = cat(o, "  CAL "); o = cat(o, a->nvm_cal_state == NVM_CAL_RECORD_UNVERIFIED ? "REC UNVERIFIED" : a->nvm_cal_state == NVM_CAL_READ_ERROR ? "READ ERR" : "STOCK DEFAULT"); *o = 0;
+    if ((r = gfx_text(b, 4, PY + PH + 26, m, 1, 0xFD20, 0x0000)) < 0) return r;
+    if (a->st.valid) { o = m; o = cat(o, "RAW MIN "); o = s32s(o, a->st.vmin); o = cat(o, " MAX "); o = s32s(o, a->st.vmax); o = cat(o, " SUM "); o = s32s(o, a->st.sum); o = cat(o, " N "); o = u32s(o, a->st.n); *o = 0;
+        if ((r = lcd_fill_rect(b, 0, PY + PH + 40, LCD_W, 10, 0x0000))) return r;
+        if ((r = gfx_text(b, 4, PY + PH + 42, m, 1, 0x07E0, 0x0000)) < 0) return r; }
+    if (a->phase == APP_NO_CONFIG) { o = m; o = cat(o, "NO ACQ CONFIG, REASON "); o = s32s(o, a->cfg_reason); *o = 0; if ((r = gfx_text(b, PX + 8, PY + 24, m, 1, 0xFD20, 0x0000)) < 0) return r; }
+    return gfx_text(b, 4, 228, a->link_ok ? "FPGA LINK OK  NOT HW VALIDATED" : "FPGA LINK FAIL", 1, a->link_ok ? 0x07E0 : 0xF800, 0x0000) < 0 ? -1 : 0;
 }

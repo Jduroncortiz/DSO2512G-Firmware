@@ -12,6 +12,7 @@
 #include "acq_trig.h"
 #include "frontend.h"
 #include "nvm_cal.h"
+#include "wf.h"
 enum app_phase { APP_BOOT = 0, APP_NO_CONFIG, APP_RUN, APP_FAULT };
 #define APP_BUF 3000u
 struct app_raw_stats { int32_t vmin, vmax, sum; uint32_t n; uint8_t valid; };   /* raw offset-binary codes minus 128; no volts (calibration U) */
@@ -35,7 +36,9 @@ struct app {
     const struct fe_pd *pd; uint32_t (*now)(void);  /* board hooks (PD data port, 3 MHz down counter); NULL -> acquisition stays gated */
     uint8_t fe_ready, fe_inited; uint32_t fe_gaps; int fe_err;
     uint32_t last_ev, roll_steps;
-    uint8_t nvm_set_state, nvm_cal_state; int nvm_err;   /* R13: persistent-data provenance (enum app_nvm_set / nvm_cal_state) */
+    uint8_t nvm_set_state, nvm_cal_state; int nvm_err;
+    /* R13 waveform: per-channel display records built ONLY from a valid acquisition (envelope read-out or sample-buffer decimation); wf_valid==0 -> nothing to draw */
+    struct wf_rec wfa, wfb; uint8_t wf_valid, wf_src /* 0 none, 1 envelope (0x80011B34), 2 buffers (0x80007DF8) */; int wf_err; uint32_t wf_frames; uint8_t env0[600], env1[600];   /* R13: persistent-data provenance (enum app_nvm_set / nvm_cal_state) */
     int cfg_reason;                 /* why the app is still in NO_CONFIG: 0 none, else acq_session/acq_timebase error */
     uint8_t bufA[APP_BUF], bufB[APP_BUF];
 };
@@ -55,7 +58,7 @@ int  app_load_settings(struct app *a, const uint8_t *blob, uint32_t clk_w);
 #define APP_GAP_CALIB       0x04u   /* calibration arrays are stock DEFAULTS (offset 990000, gain 1000): flash record 0x2B1000 not read -> uncalibrated */
 #define APP_GAP_SIGGEN      0x08u   /* regs 0x10/0x11, reg6 bit1/2: provisional signal-source interpretation (I); not written */
 #define APP_GAP_CALVER      0x20u   /* R13: calibration record loaded from flash passed only the single stock range check (word 0x80 in 500..1500); no checksum exists: plausible, NOT verified */
-#define APP_GAP_ROLL        0x10u   /* roll state machine (s[0xED]==1, stock state 3) reconstructed and verified, but the roll sample readout path is not: no roll data is published */
+#define APP_GAP_ROLL        0x10u   /* roll state machine (s[0xED]==1, stock state 3) reconstructed and verified; the roll sample read-out (max/min envelope over the partial window) is an INFERENCE, not verified against a stock roll cycle */
 /* R13: READ-ONLY persistent data (stock load order: calibration 0x8001AEE8 then settings 0x8001ADDC/0x80012EBC). rd = nor_ro_read-compatible reader (NULL -> gated).
  * Read failure (either record) -> app stays NO_CONFIG (gated, explicit error, nvm_err). Settings marker != 99 -> stock default constants AND stock default calibration
  * (stock does exactly this, then WRITES the defaults back to flash: that write is NOT performed here). Nothing is ever written to flash. */

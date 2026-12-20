@@ -28,6 +28,7 @@ int app_load_settings(struct app *a, const uint8_t *blob, uint32_t clk_w)
     a->ram.clk = clk_w; a->ram.w8 = 0x10000u; a->ram.w12 = 60000u; a->ram.w16 = 20000u; a->ram.w20 = 13u;   /* stock initial RAM words (decompressed RW image) */
     a->img_from_flash = blob ? (uint8_t)acq_settings_load(a->img, blob) : 0;
     if (!a->img_from_flash) acq_settings_defaults(a->img);
+    a->wf_valid = 0; a->wf_src = 0; a->wf_err = 0; a->wf_frames = 0; a->roll_steps = 0;
     fe_cal_defaults(a->cal); a->fe_ready = 0; a->fe_err = 0; a->fe_gaps = APP_GAP_WORD_BITS | APP_GAP_SETTLE | APP_GAP_CALIB | APP_GAP_SIGGEN | APP_GAP_ROLL; acq_trig_init(&a->trig); a->use_trig = 1;
     a->clk_w = clk_w; a->cfg_applied = 0; a->phase = APP_NO_CONFIG; a->ses.state = ACQ_NO_CONFIG;
     if ((r = acq_settings_refresh(a->img, &a->ram, &a->notes))) { a->cfg_reason = r; return r; }
@@ -82,6 +83,34 @@ int app_set_mode(struct app *a, unsigned mode)
     a->img[0] = (uint8_t)mode; a->img[0xE8] = 1; a->set.cfg.mode = (uint8_t)mode;
     return FPGA_OK;
 }
+static uint32_t rdw(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+/* R13: display records from the CURRENT valid acquisition. Source choice follows stock 0x80012200/0x800222A0: s[0xEF]==0 && s[0xF4]==0 -> hardware max/min read-out
+ * (also used for roll mode, whose partial window s[0xE0]..s[0xE2] only the read-out supports: inference), else decimation of the sample buffers. Any failure clears wf_valid. */
+static int build_waveform(struct app *a, int envelope_only)
+{
+    struct wf_win w; const uint8_t *s = a->img; int r;
+    a->wf_valid = 0; a->wf_src = 0; a->wf_err = 0;
+    w.first = (uint16_t)(s[0xE0] | s[0xE1] << 8); w.last = (uint16_t)(s[0xE2] | s[0xE3] << 8); w.fm_bits = rdw(s + 0xE4); w.mode = s[0]; w.s1 = s[1]; w.chb = s[2] != 0; w.cal_pass_flag = 0;
+    w.voff[0] = (int32_t)rdw(s + 0x88); w.voff[1] = (int32_t)rdw(s + 0xC8);
+    if ((r = wf_valid_window(&w))) return a->wf_err = r;
+    for (unsigned i = 0; i < sizeof a->wfa; i++) ((uint8_t *)&a->wfa)[i] = ((uint8_t *)&a->wfb)[i] = 0;
+    a->wfb.chan = 1;
+    if (envelope_only || (s[0xEF] == 0 && s[0xF4] == 0)) {
+        if ((r = acq_read_maxmin(&a->ses, a->env0, a->env1))) { a->wf_err = r; a->last_err = r; a->faults++; a->st.valid = 0; if (a->ses.state == ACQ_FAULT) a->phase = APP_FAULT; return r; }
+        if ((r = wf_cols_from_maxmin(&w, a->env0, a->env1, &a->wfa, &a->wfb))) return a->wf_err = r;
+        a->wf_src = 1;
+    } else {
+        uint32_t n = 0; const uint8_t *pa = acq_session_samples(&a->ses, 0, &n), *pb = 0;
+        w.chb = s[2] == 1;
+        if (!pa) return a->wf_err = WF_ERR_RANGE;
+        if ((r = wf_cols_from_buffer(&w, pa, n, &a->wfa))) return a->wf_err = r;
+        if (w.chb) { pb = acq_session_samples(&a->ses, 1, &n); if (!pb) return a->wf_err = WF_ERR_RANGE; if ((r = wf_cols_from_buffer(&w, pb, n, &a->wfb))) return a->wf_err = r; }
+        a->wf_src = 2; w.chb = s[2] != 0;
+    }
+    wf_rows(&w, &a->wfa); if (w.chb) wf_rows(&w, &a->wfb);
+    a->wf_valid = 1; a->wf_frames++;
+    return FPGA_OK;
+}
 static int step_trig(struct app *a)
 {
     unsigned ev = 0; int r;
@@ -89,12 +118,12 @@ static int step_trig(struct app *a)
     if (!a->now) return APP_ERR_GATED;
     r = acq_trig_tick(&a->trig, a->img, &a->set, a->clk_w, a->ses.ops, &a->ses.sh, a->now(), &ev);
     if (r) { a->last_err = r; a->st.valid = 0; if (r != ACQ_TRIG_ERR_ROLL) { a->faults++; a->phase = APP_FAULT; } return r; }
-    a->last_ev = ev; a->ses.cfg.ring_head = a->set.cfg.ring_head; a->ses.cfg.mode = a->set.cfg.mode;
-    if (ev & ACQ_EV_ROLL) { a->roll_steps++; a->st.valid = 0; }                  /* roll window/position follow stock; the roll SAMPLE READOUT path is not reconstructed (APP_GAP_ROLL): nothing is published */
+    a->last_ev = ev; a->ses.cfg.ring_head = a->set.cfg.ring_head; a->ses.cfg.mode = a->set.cfg.mode; a->ses.cfg.win_first = a->set.cfg.win_first; a->ses.cfg.win_last = a->set.cfg.win_last;
+    if (ev & ACQ_EV_ROLL) { a->roll_steps++; a->st.valid = 0; (void)build_waveform(a, 1); if (a->phase == APP_FAULT) return a->last_err; }   /* roll: window/position follow stock (verified); the sample read-out is the max/min envelope over s[0xE0]..s[0xE2] (inference I) */
     if (ev & ACQ_EV_TRIGGERED) {                                                 /* completion reported by the FPGA: read samples, publish only if every transfer succeeded */
-        r = acq_session_capture(&a->ses);
-        if (r) { a->last_err = r; a->faults++; a->st.valid = 0; if (a->ses.state == ACQ_FAULT) a->phase = APP_FAULT; return r; }
-        a->frames++; stats(a);
+        a->wf_valid = 0; r = acq_session_capture(&a->ses);
+        if (r) { a->last_err = r; a->faults++; a->st.valid = 0; a->wf_valid = 0; if (a->ses.state == ACQ_FAULT) a->phase = APP_FAULT; return r; }
+        a->frames++; stats(a); (void)build_waveform(a, 0); if (a->phase == APP_FAULT) return a->last_err;
     }
     return FPGA_OK;
 }

@@ -47,7 +47,7 @@ int main(void)
         (void)app_step(&g_app);                                                   /* bounded; no-op without configuration */
         unsigned d = v10_panel_direct();                                          /* read-only row sample; key meaning is U */
         if (d != last) { last = d; say(d ? "ROW ACTIVE\r\n" : "ROWS IDLE\r\n"); }
-        if (g_app.frames != shown || g_app.phase != APP_RUN) { if (g_app.frames != shown || shown == 0xFFFFFFFFu) { shown = g_app.frames; (void)app_view_draw(&g_app, &v10_lcd_backend); } }
+        if (g_app.frames + g_app.wf_frames != shown || g_app.phase != APP_RUN) { if (g_app.frames + g_app.wf_frames != shown || shown == 0xFFFFFFFFu) { shown = g_app.frames + g_app.wf_frames; (void)app_view_draw(&g_app, &v10_lcd_backend); } }
         if (f1c_delay_ms(20)) say("TIMER FAIL\r\n");
     }
 }
