@@ -4,6 +4,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include "app.h"
+#include "ctl_keys.h"
 #include "gfx.h"
 #include "nor_ro.h"
 int app_view_draw(const struct app *a, const struct lcd_backend *b);
@@ -99,13 +100,46 @@ int main(void)
         a.img[0x14] = 35;
         CK(app_ctl_adjust(&a, CTL_TIMEBASE, 1) == APP_ERR_CTL_LIMIT && a.img[0x14] == 35);            /* limit: unchanged */
         a.img[0x14] = tb + 1;
-        a.img[0x88] = 100; a.img[0x89] = a.img[0x8A] = a.img[0x8B] = 0; CK(app_ctl_adjust(&a, CTL_A_POS, 1) == APP_ERR_CTL_LIMIT);
-        a.img[0x88] = 0; CK(app_ctl_adjust(&a, CTL_A_COUPLING, 1) == 0 && a.img[0x74] != 0);
+        { int32_t vd = (int32_t)((uint32_t)a.img[0x4C] | (uint32_t)a.img[0x4D] << 8 | (uint32_t)a.img[0x4E] << 16 | (uint32_t)a.img[0x4F] << 24); uint8_t sv[8]; memcpy(sv, a.img + 0x50, 4); int64_t lim = 8LL * vd; for (int i = 0; i < 8; i++) a.img[0x58 + i] = (uint8_t)((uint64_t)lim >> (8 * i)); CK(app_ctl_adjust(&a, CTL_A_POS, 1) == APP_ERR_CTL_LIMIT && !memcmp(sv, a.img + 0x50, 4)); }   /* stock limit 0x80010534 = 8 divisions; refused change leaves the image untouched */
+        CK(app_ctl_adjust(&a, CTL_A_RANGE, -1) == 0 || a.img[0x4A] <= 4); CK(app_ctl_adjust(&a, CTL_A_COUPLING, 1) == 0 && a.img[0x74] != 0);
         CK(app_ctl_adjust(&a, CTL_RUNSTOP, 1) == 0 && a.img[0] == 0);
         CK(app_ctl_adjust(&a, 99, 1) == APP_ERR_CTL_LIMIT && app_ctl_adjust(&a, CTL_TIMEBASE, 2) == APP_ERR_GATED);
         a.img[0] = 1; status = 0; for (int i = 0; i < 30 && !a.fe_ready; i++) (void)app_step(&a); CK(a.fe_ready);          /* front end re-applied before capture resumes */
         for (int i = 0; i < 400 && a.img[0xEC] != 2; i++) { status = 0; (void)app_step(&a); }
         status = 3; (void)app_step(&a); CK(a.wf_valid && a.wf_epoch == a.set_epoch && a.st.valid);       /* new live capture under the new settings */
+    }
+    /* ---- R15: stock key map (main handler 0x80013520, 0x8001C48C toggles, 0x80013A48 range, 0x80014280 timebase), SINGLE, trigger controls, horizontal position ---- */
+    {
+        CK(fresh(&a) == 0); app_set_keys(&a, &(struct kp_hw){ perd, kdl, kbp, 0 }); status = 0;
+        for (int i = 0; i < 30 && !a.fe_ready; i++) (void)app_step(&a);
+        CK(a.fe_ready && a.img[0x131] == 0);
+        uint32_t ep = a.set_epoch;
+        a.img[2] = 0; app_key_event(&a, 5); CK(a.img[0x12E] == 0 && a.ctl_err == APP_ERR_GATED);                    /* channel select needs two channels */
+        app_key_event(&a, 0x85); CK(a.img[2] == 1 && a.img[0x14] >= 3 && a.img[0] == 1 && a.set_epoch == ep + 1 && !a.fe_ready);      /* long 5: A+B, timebase floor, run */
+        for (int i = 0; i < 30 && !a.fe_ready; i++) (void)app_step(&a);
+        app_key_event(&a, 5); CK(a.img[0x12E] == 1 && a.popup == CTL_POPUP_CH2); app_key_event(&a, 5); CK(a.img[0x12E] == 0 && a.popup == CTL_POPUP_CH1);
+        app_key_event(&a, 0x45); CK(a.img[0x40] == 1 && a.set.trig_b16 == 1); app_key_event(&a, 0x45); CK(a.img[0x40] == 0);
+        app_key_event(&a, 0x4E); CK(a.img[0x42] == 1 && a.set.trig_en == 1); app_key_event(&a, 0x4E); CK(a.img[0x42] == 0 && a.set.trig_en == 0);
+        app_key_event(&a, 0xCE); CK(a.img[0x41] == 1); app_key_event(&a, 0xCE); CK(a.img[0x41] == 0);
+        app_key_event(&a, 0x47); CK(a.img[0x43] == 1); app_key_event(&a, 0x47); CK(a.img[0x43] == 0);
+        app_key_event(&a, 0x4A); CK(a.img[0x74] == 1); app_key_event(&a, 0x4A); CK(a.img[0x74] == 0); app_key_event(&a, 0x4F); CK(a.img[0xB4] == 1); app_key_event(&a, 0x4F); CK(a.img[0xB4] == 0);
+        for (int i = 0; i < 30 && !a.fe_ready; i++) (void)app_step(&a);
+        a.img[0x14] = 30; app_key_event(&a, 0xD); CK(a.img[0x14] == 30 && a.ctl_err == APP_ERR_CTL_LIMIT);                  /* stock upper limit 30 */
+        a.img[0x14] = 3; app_key_event(&a, 0xC); CK(a.img[0x14] == 3 && a.ctl_err == APP_ERR_CTL_LIMIT);                    /* stock floor 3 with CH-B */
+        a.img[0x14] = 10; app_key_event(&a, 0xC); CK(a.img[0x14] == 9);
+        a.img[0x4A] = 4; a.img[0] = 1; app_key_event(&a, 0xB); CK(a.img[0x4A] == 4 && a.ctl_err == APP_ERR_CTL_LIMIT);        /* stock floor 4 */
+        a.img[0x4A] = 13; app_key_event(&a, 4); CK(a.img[0x4A] == 13); a.img[0x4A] = 9; app_key_event(&a, 4); CK(a.img[0x4A] == 10); app_key_event(&a, 0xB); CK(a.img[0x4A] == 9);
+        a.img[0] = 0; a.img[0x4A] = 9; app_key_event(&a, 4); CK(a.img[0x4A] == 9);                                         /* range keys ignored while stopped */
+        a.img[0] = 1;
+        { int32_t p0 = (int32_t)((uint32_t)a.img[0x50] | (uint32_t)a.img[0x51] << 8 | (uint32_t)a.img[0x52] << 16 | (uint32_t)a.img[0x53] << 24); a.img[0x140] = 0; app_key_event(&a, 0x10);
+          int32_t p1 = (int32_t)((uint32_t)a.img[0x50] | (uint32_t)a.img[0x51] << 8 | (uint32_t)a.img[0x52] << 16 | (uint32_t)a.img[0x53] << 24); CK(p1 == p0 + 5); a.img[0x140] = 1; app_key_event(&a, 0x11); CK((int32_t)((uint32_t)a.img[0x50] | (uint32_t)a.img[0x51] << 8 | (uint32_t)a.img[0x52] << 16 | (uint32_t)a.img[0x53] << 24) == p0 + 4); }
+        ep = a.set_epoch; app_key_event(&a, 3); CK(a.img[0] == 2 && a.set_epoch == ep && !a.fe_ready);                      /* SINGLE */
+        for (int i = 0; i < 30 && !a.fe_ready; i++) (void)app_step(&a);
+        a.img[0x131] = 1; a.img[0] = 1; app_key_event(&a, 0xF); CK(a.img[0] == 1);                                       /* native menu open: RUN/STOP key path is menu navigation only */
+        a.img[0x131] = 0; app_key_event(&a, 0xF); CK(a.img[0] == 0); app_key_event(&a, 0xF); CK(a.img[0] == 1);
+        { uint64_t tb = 0; for (int k = 7; k >= 0; k--) tb = tb << 8 | a.img[0x18 + k]; a.menu_item = CTL_H_POS; a.img[0x131] = 1; app_key_event(&a, 6);
+          int64_t h = 0; for (int k = 7; k >= 0; k--) h = (int64_t)((uint64_t)h << 8 | a.img[0x20 + k]); CK(h == (int64_t)(tb * 100u)); a.img[0x131] = 0; }
+        CK(a.img[2] == 1); app_key_event(&a, 0x85); CK(a.img[2] == 0 && a.b17_clear >= 1 && a.img[0x40] == 0 && a.img[0x12E] == 0);
     }
     printf("R14 app+R13 app: %d checks, %d failures (roll steps %u, roll waveforms %u, wf_err %d)\n", checks, fails, a.roll_steps, a.wf_frames, a.wf_err);
     return fails != 0;

@@ -1,4 +1,5 @@
 #include "app.h"
+#include "ctl_keys.h"
 #include "nor_ro.h"
 int app_init(struct app *a, const struct fpga_ops *o)
 {
@@ -157,39 +158,85 @@ fail:
     a->set = sset; a->ram = sram; a->notes = sn; a->ctl_err = r;
     return r;
 }
-static int bump(uint8_t *p, int dir, unsigned lo, unsigned hi) { int v = (int)*p + dir; if (v < (int)lo || v > (int)hi) return APP_ERR_CTL_LIMIT; *p = (uint8_t)v; return 0; }
+static void hk_nop(void *c) { (void)c; }
+static void hk_b17(void *c, int v) { (void)v; ((struct app *)c)->b17_clear++; }              /* stock 0x80012678(0): bit 17 is cleared by the CH-B packer when the front end is re-applied */
+static void hk_popup(void *c, int w) { ((struct app *)c)->popup = (uint8_t)w; }
+static int64_t g64s(const uint8_t *s, unsigned o) { uint64_t v = 0; for (int i = 7; i >= 0; i--) v = v << 8 | s[o + (unsigned)i]; return (int64_t)v; }
+static void p64s(uint8_t *s, unsigned o, int64_t x) { uint64_t v = (uint64_t)x; for (unsigned i = 0; i < 8; i++) s[o + i] = (uint8_t)(v >> (8 * i)); }
+static int32_t g32s(const uint8_t *s, unsigned o) { return (int32_t)((uint32_t)s[o] | (uint32_t)s[o + 1] << 8 | (uint32_t)s[o + 2] << 16 | (uint32_t)s[o + 3] << 24); }
+static void p32s(uint8_t *s, unsigned o, int32_t x) { for (unsigned i = 0; i < 4; i++) s[o + i] = (uint8_t)((uint32_t)x >> (8 * i)); }
+/* stock position keys (handler 0x80013BA0): s[0x50] += step (5, or 1 for the first ten auto-repeat events when s[0x140] == 1); limit 0x80010534; stopped -> s[0x88] follows */
+static int pos_adjust(uint8_t *s, int ch, int dir, int fine)
+{
+    unsigned po = ch ? 0x94u : 0x50u, so = ch ? 0xC8u : 0x88u, vo = ch ? 0x90u : 0x4Cu, uo = ch ? 0x98u : 0x58u; int32_t vdiv = g32s(s, vo); int64_t lim = ctl_pos_limit_uv(vdiv), pu = g64s(s, uo); int32_t step = (fine || s[0x140] == 1) ? 1 : 5;
+    if (dir > 0 ? pu >= lim : -lim >= pu) { p32s(s, po, (int32_t)(vdiv ? (dir > 0 ? lim : -lim) * 25 / vdiv : 0)); return APP_ERR_CTL_LIMIT; }   /* stock clamps to the limit and shows "Limit" */
+    p32s(s, po, g32s(s, po) + dir * step);
+    if (s[0] == 0) p32s(s, so, g32s(s, so) + dir * step);
+    return 0;
+}
 int app_ctl_adjust(struct app *a, unsigned item, int dir)
 {
     if (!a || a->phase != APP_RUN || !a->use_trig || (dir != 1 && dir != -1)) return APP_ERR_GATED;
-    int r = 0, epoch = 1; uint8_t *s = a->img, old[ACQ_SET_IMG];
+    int r = 0, epoch = 1; uint8_t *s = a->img, old[ACQ_SET_IMG]; struct ctl_hooks hk = { hk_nop, hk_b17, hk_popup, a };
     for (unsigned i = 0; i < ACQ_SET_IMG; i++) old[i] = s[i];
     switch (item) {
-    case CTL_RUNSTOP: s[0] = s[0] ? 0 : 1; epoch = 0; break;                                      /* s[0]: stock run flag (R12 state machine) */
-    case CTL_TIMEBASE: r = bump(&s[0x14], dir, 0, 35); break;                                       /* time/div table index (0x8002BBE8, 36 entries) */
-    case CTL_CHMODE: s[2] = s[2] ? 0 : 1; break;                                                    /* 0: CH-A only, 1: A+B (R9/R12 usage); other stock values unresolved */
-    case CTL_A_RANGE: r = bump(&s[0x4A], dir, 0, 13); break;                                        /* volts/div index (table 0x8002BD08, 14 entries) */
-    case CTL_B_RANGE: r = bump(&s[0x8C], dir, 0, 13); break;
-    case CTL_A_POS: case CTL_B_POS: { uint8_t *q = s + (item == CTL_A_POS ? 0x88 : 0xC8); int32_t v = (int32_t)((uint32_t)q[0] | (uint32_t)q[1] << 8 | (uint32_t)q[2] << 16 | (uint32_t)q[3] << 24) + dir;
-        if (v < -100 || v > 100) { r = APP_ERR_CTL_LIMIT; break; }                                  /* native bound (stock bound not recovered) */
-        q[0] = (uint8_t)v; q[1] = (uint8_t)(v >> 8); q[2] = (uint8_t)(v >> 16); q[3] = (uint8_t)(v >> 24); break; }
-    case CTL_A_COUPLING: s[0x74] = s[0x74] == 1 ? 0 : 1; break;                                     /* coupling bit = (s[0x74]==1), 0x800125D0 argument */
-    case CTL_B_COUPLING: s[0xB4] = s[0xB4] == 1 ? 0 : 1; break;
+    case CTL_RUNSTOP: { uint8_t m = s[0x131]; s[0x131] &= (uint8_t)~1u; ctl_main_key(s, 0xF, &hk); s[0x131] = m; epoch = 0; break; }   /* the stock key is ignored while the menu flag is set; the native menu item is explicit */                                    /* stock 0x80013520 key 0xF (verified equal) */
+    case CTL_SINGLE: if (s[1] != 1 || s[0xED]) { r = APP_ERR_GATED; break; } ctl_main_key(s, 3, &hk); epoch = 0; break;   /* key 3: s[0]=2, only in mode 1 and not roll */
+    case CTL_TIMEBASE: {                                                                              /* stock keys 0xD / 0xC (0x80014280): index 3..30 with CH-B (2..30 single channel), no zoom */
+        int lo = s[2] == 1 ? 3 : 2; int v = (int)s[0x14] + dir; if (v < lo || v > 30) { r = APP_ERR_CTL_LIMIT; break; } s[0x14] = (uint8_t)v; break; }
+    case CTL_CHMODE: ctl_main_key(s, 0x85, &hk); break;                                               /* long-press 5: A <-> A+B, timebase floor 3, run, h-pos reset */
+    case CTL_CHSEL: if (s[2] != 1) { r = APP_ERR_GATED; break; } { uint8_t m = s[0x131]; s[0x131] &= (uint8_t)~1u; ctl_main_key(s, 5, &hk); s[0x131] = m; } epoch = 0; break;
+    case CTL_A_RANGE: case CTL_B_RANGE: { unsigned o = item == CTL_A_RANGE ? 0x4Au : 0x8Cu; int v = (int)s[o] + dir;        /* stock keys 4 / 0xB: only while s[0] != 0, index 4..13 */
+        if (s[0] == 0 || v < 4 || v > 13 || (item == CTL_B_RANGE && s[2] != 1)) { r = APP_ERR_CTL_LIMIT; break; } s[o] = (uint8_t)v; break; }
+    case CTL_A_POS: r = pos_adjust(s, 0, dir, 0); break;
+    case CTL_B_POS: if (s[2] != 1) { r = APP_ERR_GATED; break; } r = pos_adjust(s, 1, dir, 0); break;
+    case CTL_A_COUPLING: s[0x74] = s[0x74] == 0 ? 1 : 0; break;                                      /* stock key 0x4A: 0 = DC, 1 = AC (label strings 0x8001C8AC/B4) */
+    case CTL_B_COUPLING: if (s[2] != 1) { r = APP_ERR_GATED; break; } s[0xB4] = s[0xB4] == 0 ? 1 : 0; break;
+    case CTL_TRIG_SRC: if (s[2] != 1) { r = APP_ERR_GATED; break; } s[0x40] = s[0x40] == 1 ? 0 : 1; break;   /* stock key 0x45: CH1/CH2 (refresh clears it when CH-B is off) */
+    case CTL_TRIG_MODE: s[0x41] = s[0x41] == 1 ? 0 : 1; break;                                       /* stock key 0xCE: 1 = "normal", 0 = "Auto" (timeout force-trigger) */
+    case CTL_TRIG_SLOPE: s[0x42] = s[0x42] == 1 ? 0 : 1; break;                                      /* stock key 0x4E: 0 = Rise, 1 = Fall (trigger polarity register bit) */
+    case CTL_LEVEL_MODE: s[0x43] = s[0x43] == 1 ? 0 : 1; break;                                      /* stock key 0x47: 0 = Auto, 1 = Manual level */
+    case CTL_H_POS: {                                                                                  /* INDEPENDENT: no stock key writes s[0x20] except resets; units ps (derive: P1 = tb*6000), stock stop/run clamp +-6 divisions */
+        uint64_t tb = (uint64_t)g64s(s, 0x18); int64_t U = (int64_t)(tb * 6000u), cur = g64s(s, 0x20) + (int64_t)dir * (int64_t)(tb * 100u);
+        if (cur > U || cur < -U) { r = APP_ERR_CTL_LIMIT; break; } p64s(s, 0x20, cur); break; }
     default: return APP_ERR_CTL_LIMIT;
     }
-    if (r) { a->ctl_err = r; return r; }
+    if (r) { for (unsigned i = 0; i < ACQ_SET_IMG; i++) s[i] = old[i]; a->ctl_err = r; return r; }   /* a refused change leaves the image untouched (stock would clamp and show "Limit") */
     return ctl_commit(a, epoch, old);   /* on failure the image is restored from `old`: no partially applied setting */
 }
 void app_key_event(struct app *a, uint32_t ev)
 {
-    if (ev & (KP_EV_LONG | KP_EV_PE)) return;                                                       /* long press and PE11-modified keys: stock meaning unresolved */
-    switch (ev) {
-    case 2: a->img[0x131] = (a->img[0x131] & 1) ? 0 : 1; break;                                      /* stock 0x80005588: menu toggle (s[0x131]) */
-    case 9: a->img[0x131] = 0; break;                                                                /* stock: 9 = confirm/exit, consumed */
-    case 0x10: if (a->img[0x131] & 1) a->menu_item = (uint8_t)((a->menu_item + 1) % CTL_COUNT); break;  /* stock: next item (wraps) */
-    case 0x11: if (a->img[0x131] & 1) a->menu_item = (uint8_t)((a->menu_item + CTL_COUNT - 1) % CTL_COUNT); break;
-    case 6: if (a->img[0x131] & 1) (void)app_ctl_adjust(a, a->menu_item, 1); break;                 /* 6 = value up, 8 = value down (calibration-mode handler 0x8001C1A0 evidence) */
-    case 8: if (a->img[0x131] & 1) (void)app_ctl_adjust(a, a->menu_item, -1); break;
-    default: break;                                                                                  /* all other codes: UNIDENTIFIED */
+    int menu = (a->img[0x131] & 1) != 0;
+    if (menu) {
+        switch (ev) {
+        case 2: a->img[0x131] = 0; return;                                                          /* stock 0x80005588: menu toggle (s[0x131]) */
+        case 9: a->img[0x131] = 0; return;
+        case 0x10: a->menu_item = (uint8_t)((a->menu_item + 1) % CTL_COUNT); return;               /* stock: next item (wraps) */
+        case 0x11: a->menu_item = (uint8_t)((a->menu_item + CTL_COUNT - 1) % CTL_COUNT); return;
+        case 6: (void)app_ctl_adjust(a, a->menu_item, 1); return;                                   /* 6 = value up, 8 = value down (calibration-mode handler 0x8001C1A0 evidence) */
+        case 8: (void)app_ctl_adjust(a, a->menu_item, -1); return;
+        default: break;
+        }
+    } else if (ev == 2) { a->img[0x131] = 1; return; }
+    if (menu) return;                                                                                 /* stock ignores RUN/STOP and channel select while the menu flag is set; native: no main keys behind the menu */
+    switch (ev) {                                                                                    /* main scope keys (0x80013520, 0x80013A48/0x80013F38, 0x80014280, 0x80013BA0, 0x8001C48C) */
+    case 0xF: (void)app_ctl_adjust(a, CTL_RUNSTOP, 1); break;
+    case 3: (void)app_ctl_adjust(a, CTL_SINGLE, 1); break;
+    case 5: (void)app_ctl_adjust(a, CTL_CHSEL, 1); break;
+    case 0x85: (void)app_ctl_adjust(a, CTL_CHMODE, 1); break;
+    case 0xD: (void)app_ctl_adjust(a, CTL_TIMEBASE, 1); break;
+    case 0xC: (void)app_ctl_adjust(a, CTL_TIMEBASE, -1); break;
+    case 4: (void)app_ctl_adjust(a, a->img[0x12E] && a->img[2] == 1 ? CTL_B_RANGE : CTL_A_RANGE, 1); break;
+    case 0xB: (void)app_ctl_adjust(a, a->img[0x12E] && a->img[2] == 1 ? CTL_B_RANGE : CTL_A_RANGE, -1); break;
+    case 0x10: (void)app_ctl_adjust(a, a->img[0x12E] && a->img[2] == 1 ? CTL_B_POS : CTL_A_POS, 1); break;     /* channel routing of the B handler is inferred (I) from the A handler */
+    case 0x11: (void)app_ctl_adjust(a, a->img[0x12E] && a->img[2] == 1 ? CTL_B_POS : CTL_A_POS, -1); break;
+    case 0x4A: (void)app_ctl_adjust(a, CTL_A_COUPLING, 1); break;
+    case 0x4F: (void)app_ctl_adjust(a, CTL_B_COUPLING, 1); break;
+    case 0x45: (void)app_ctl_adjust(a, CTL_TRIG_SRC, 1); break;
+    case 0xCE: (void)app_ctl_adjust(a, CTL_TRIG_MODE, 1); break;
+    case 0x4E: (void)app_ctl_adjust(a, CTL_TRIG_SLOPE, 1); break;
+    case 0x47: (void)app_ctl_adjust(a, CTL_LEVEL_MODE, 1); break;
+    default: break;                                                                                  /* all other codes: UNIDENTIFIED or not implemented (9, 0x42/0x43 probe, 0x49 auto, 0x8D zoom, 0x4B/0x44/0x4C/0x4D, ...) */
     }
 }
 int app_step(struct app *a)

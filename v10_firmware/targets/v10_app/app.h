@@ -43,13 +43,13 @@ struct app {
     /* R13 waveform: per-channel display records built ONLY from a valid acquisition (envelope read-out or sample-buffer decimation); wf_valid==0 -> nothing to draw */
     struct wf_rec wfa, wfb; uint8_t wf_valid, wf_src /* 0 none, 1 envelope (0x80011B34), 2 buffers (0x80007DF8) */; int wf_err; uint32_t wf_frames; uint8_t env0[600], env1[600];   /* R13: persistent-data provenance (enum app_nvm_set / nvm_cal_state) */
     /* R14: front-panel keys (stock scan/state machine reconstructed in keypad.c) and the independent control menu */
-    struct kp kp; struct kp_hw khw; struct acq_timer ktimer; uint8_t kp_on, menu_item; uint32_t set_epoch, wf_epoch, key_events, key_last; int ctl_err;
+    struct kp kp; struct kp_hw khw; struct acq_timer ktimer; uint8_t kp_on, menu_item, popup; uint32_t b17_clear; uint32_t set_epoch, wf_epoch, key_events, key_last; int ctl_err;
     int cfg_reason;                 /* why the app is still in NO_CONFIG: 0 none, else acq_session/acq_timebase error */
     uint8_t bufA[APP_BUF], bufB[APP_BUF];
 };
 /* R14 controls. Items of the INDEPENDENT (native, not the stock six-page) menu; navigation keys follow stock evidence (key 2 menu toggle = s[0x131], 0x10/0x11 item next/prev,
  * 6/8 value up/down, 9 exit). Every change is transactional: derive + validate, then commit; failure leaves the old settings untouched. */
-enum app_ctl_item { CTL_RUNSTOP, CTL_TIMEBASE, CTL_CHMODE, CTL_A_RANGE, CTL_A_POS, CTL_A_COUPLING, CTL_B_RANGE, CTL_B_POS, CTL_B_COUPLING, CTL_COUNT };
+enum app_ctl_item { CTL_RUNSTOP, CTL_TIMEBASE, CTL_CHMODE, CTL_A_RANGE, CTL_A_POS, CTL_A_COUPLING, CTL_B_RANGE, CTL_B_POS, CTL_B_COUPLING, CTL_SINGLE, CTL_CHSEL, CTL_TRIG_SRC, CTL_TRIG_MODE, CTL_TRIG_SLOPE, CTL_LEVEL_MODE, CTL_H_POS, CTL_COUNT };
 int  app_ctl_adjust(struct app *a, unsigned item, int dir);     /* dir = +1 / -1; 0 on success, else error with settings unchanged */
 void app_key_event(struct app *a, uint32_t ev);                 /* decoded key event from kp_get_event */
 void app_set_keys(struct app *a, const struct kp_hw *h);        /* enable key scanning (needs app_set_hw) */

@@ -47,24 +47,31 @@ static int draw_wave(const struct app *a, const struct lcd_backend *b)
 }
 static int draw_menu(const struct app *a, const struct lcd_backend *b)
 {
-    static const char *const nm[CTL_COUNT] = { "RUN/STOP", "TIMEBASE", "CHANNELS", "A RANGE", "A POS", "A CPL BIT", "B RANGE", "B POS", "B CPL BIT" };
+    static const char *const nm[CTL_COUNT] = { "RUN/STOP", "TIMEBASE", "CHANNELS", "A RANGE", "A POS", "A CPL", "B RANGE", "B POS", "B CPL", "SINGLE", "SEL CH", "TRG SRC", "TRG MODE", "TRG SLOPE", "LVL MODE", "H POS*" };
     char m[40], *o; int r; const uint8_t *s = a->img;
-    if ((r = lcd_fill_rect(b, PX + 150, PY + 2, 148, 11 * CTL_COUNT + 4, 0x0000))) return r;
+    if ((r = lcd_fill_rect(b, PX + 150, PY + 2, 148, 9 * CTL_COUNT + 4, 0x0000))) return r;
     for (unsigned i = 0; i < CTL_COUNT; i++) {
         o = m; o = cat(o, i == a->menu_item ? ">" : " "); o = cat(o, nm[i]); o = cat(o, " ");
         switch (i) {
-        case CTL_RUNSTOP: o = cat(o, s[0] ? "RUN" : "STOP"); break;
+        case CTL_RUNSTOP: o = cat(o, s[0] == 2 ? "SGL" : s[0] ? "RUN" : "STOP"); break;
         case CTL_TIMEBASE: o = cat(o, "IDX "); o = u32s(o, s[0x14]); break;
         case CTL_CHMODE: o = cat(o, s[2] ? "A+B" : "A"); break;
         case CTL_A_RANGE: o = u32s(o, s[0x4A]); break;
         case CTL_B_RANGE: o = u32s(o, s[0x8C]); break;
-        case CTL_A_POS: o = s32s(o, (int32_t)((uint32_t)s[0x88] | (uint32_t)s[0x89] << 8 | (uint32_t)s[0x8A] << 16 | (uint32_t)s[0x8B] << 24)); break;
-        case CTL_B_POS: o = s32s(o, (int32_t)((uint32_t)s[0xC8] | (uint32_t)s[0xC9] << 8 | (uint32_t)s[0xCA] << 16 | (uint32_t)s[0xCB] << 24)); break;
-        case CTL_A_COUPLING: o = u32s(o, s[0x74] == 1); break;
-        default: o = u32s(o, s[0xB4] == 1); break;
+        case CTL_A_POS: o = s32s(o, (int32_t)((uint32_t)s[0x50] | (uint32_t)s[0x51] << 8 | (uint32_t)s[0x52] << 16 | (uint32_t)s[0x53] << 24)); break;
+        case CTL_B_POS: o = s32s(o, (int32_t)((uint32_t)s[0x94] | (uint32_t)s[0x95] << 8 | (uint32_t)s[0x96] << 16 | (uint32_t)s[0x97] << 24)); break;
+        case CTL_A_COUPLING: o = cat(o, s[0x74] == 1 ? "AC" : "DC"); break;
+        case CTL_B_COUPLING: o = cat(o, s[0xB4] == 1 ? "AC" : "DC"); break;
+        case CTL_SINGLE: o = cat(o, "(KEY 3)"); break;
+        case CTL_CHSEL: o = cat(o, s[2] == 1 ? (s[0x12E] ? "CH2" : "CH1") : "CH1"); break;
+        case CTL_TRIG_SRC: o = cat(o, s[2] == 1 && s[0x40] ? "CH2" : "CH1"); break;
+        case CTL_TRIG_MODE: o = cat(o, s[0x41] ? "normal" : "Auto"); break;
+        case CTL_TRIG_SLOPE: o = cat(o, s[0x42] ? "Fall" : "Rise"); break;
+        case CTL_LEVEL_MODE: o = cat(o, s[0x43] ? "Manual" : "Auto"); break;
+        default: { int64_t h = 0; for (int k = 7; k >= 0; k--) h = (int64_t)((uint64_t)h << 8 | s[0x20 + k]); o = s32s(o, (int32_t)(h / 1000)); o = cat(o, "ns"); break; }
         }
         *o = 0;
-        if ((r = gfx_text(b, PX + 152, PY + 4 + (int)i * 11, m, 1, i == a->menu_item ? 0xFFE0 : 0xFFFF, 0x0000)) < 0) return r;
+        if ((r = gfx_text(b, PX + 152, PY + 4 + (int)i * 9, m, 1, i == a->menu_item ? 0xFFE0 : 0xFFFF, 0x0000)) < 0) return r;
     }
     return 0;
 }
@@ -78,6 +85,7 @@ int app_view_draw(const struct app *a, const struct lcd_backend *b)
     if ((r = lcd_fill_rect(b, 0, 0, LCD_W, 22, 0x0000))) return r;
     if ((r = gfx_text(b, 4, 4, m, 2, a->phase == APP_FAULT ? 0xF800 : 0xFFFF, 0x0000)) < 0) return r;
     if (a->cfg_reason == 0 && a->phase != APP_BOOT && a->set.rate_d) { char t[40]; *scale_txt(t, a) = 0; if ((r = gfx_text(b, 150, 4, t, 1, 0x07FF, 0x0000)) < 0) return r; }
+    if (a->phase == APP_RUN && a->use_trig) { const uint8_t *s = a->img; char t[48]; o = t; o = cat(o, "SEL "); o = cat(o, s[2] == 1 && s[0x12E] ? "CH2" : "CH1"); o = cat(o, " TRG "); o = cat(o, s[2] == 1 && s[0x40] ? "CH2 " : "CH1 "); o = cat(o, s[0x41] ? "normal " : "Auto "); o = cat(o, s[0x42] ? "Fall " : "Rise "); o = cat(o, s[0x43] ? "Man" : "AutoLvl"); *o = 0; if ((r = gfx_text(b, 150, 13, t, 1, 0xFFFF, 0x0000)) < 0) return r; }
     if ((r = draw_wave(a, b))) return r;
     if (a->img[0x131] & 1) { if ((r = draw_menu(a, b))) return r; }
     if (a->wf_valid && a->wf_epoch != a->set_epoch && (r = gfx_text(b, PX + 4, PY + PH - 12, "RETAINED: OLD SETTINGS", 1, 0xFD20, 0x0000)) < 0) return r;
