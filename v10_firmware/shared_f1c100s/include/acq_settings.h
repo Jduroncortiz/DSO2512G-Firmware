@@ -30,4 +30,10 @@ void acq_settings_defaults(uint8_t img[ACQ_SET_IMG]);                           
 void acq_settings_view(const uint8_t *img /* ACQ_SET_IMG bytes */, struct acq_settings *out);
 /* Stock 0x8000F900. Fails before any write if rate_d==0 (stock behaviour unreconstructed). Clock W is the stock RAM word 0x8009E2FC. */
 int  acq_apply_config(const struct fpga_ops *o, struct acq_hw_shadow *sh, const struct acq_settings *s, uint32_t clk_w);
+/* Stock refresh executed after BOTH the flash loader (0x8001ADDC) and the default init (0x80012EBC): each ends with 0x8001D714(255) -> key handler
+ * 0x8001D71C -> (when s[1] is 1, 4 or 5) 0x80013520 (clears s[0x40],s[0x12E] if s[2]==0) ... -> scope parameter derivation 0x800070F8 -> tail that sets
+ * s[0xF5], s[0xE8]=1, s[0xEA]=(s[0xED]==0), s[0x133]=1. Differentially verified against the stock chain (tests/emu_diff_r11.py CHAIN vectors).
+ * Not reproduced (unidentified FPGA/UI side effects): 0x8000F9B0 (FPGA reg 0x1A), 0x80008BA0, 0x800095FC (channel front-end config), RAM flag 0x8009E314. */
+struct acq_derive_ram; struct acq_derive_notes;
+int acq_settings_refresh(uint8_t img[ACQ_SET_IMG], struct acq_derive_ram *ram, struct acq_derive_notes *nt);   /* ACQ_DV_* or 0 */
 #endif

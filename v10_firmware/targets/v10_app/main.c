@@ -31,6 +31,7 @@ int main(void)
     if (f1c_pwm1_set_percent(10000u, 50u, POLL)) { say("FAIL PWM\r\n"); return 3; }
     int r = v10_fpga_init();
     if (!r) r = app_init(&g_app, &v10_fpga_ops);
+    if (!r) { (void)app_load_settings(&g_app, NULL, ACQ_TB_REG7_DEFAULT_CLOCK); }      /* stock default constants + reconstructed derivation (no flash reader yet: a valid flash image is not consulted) */
     else { g_app.phase = APP_FAULT; g_app.last_err = r; }
     say(r ? "FPGA FAIL\r\n" : "FPGA LINK OK\r\n");
     f1c_pio_config(F1C_PORT_D, 0x1800u, F1C_MODE_IN, F1C_PULL_DOWN);              /* PD11/PD12 inputs only, as stock 0x80012520 */

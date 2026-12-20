@@ -28,3 +28,6 @@ Detailed per-iteration reports are kept verbatim in `docs/history/`.
 
 ## V10-R10 (local branch v10-r10, unpublished)
 - Native timebase (reg 7), settings loader/defaults and apply_config sequence, ARM-model verified; app can leave NO_CONFIG only with a supplied settings image. Not hardware validated. See docs/V10_R10_REPORT.md.
+
+## V10-R11 (local branch v10-r11, unpublished)
+- Reconstructed the sampling-parameter derivation 0x800070F8 (tables recovered), the key-255 refresh chain, stock-default configuration; app now reaches RUN from stock defaults (offline only). Not hardware validated. See docs/V10_R11_REPORT.md.

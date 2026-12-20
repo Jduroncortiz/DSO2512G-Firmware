@@ -8,6 +8,7 @@
 #include "acq_session.h"
 #include "meas_acc.h"
 #include "acq_settings.h"
+#include "acq_derive.h"
 enum app_phase { APP_BOOT = 0, APP_NO_CONFIG, APP_RUN, APP_FAULT };
 #define APP_BUF 3000u
 struct app_raw_stats { int32_t vmin, vmax, sum; uint32_t n; uint8_t valid; };   /* raw offset-binary codes minus 128; no volts (calibration U) */
@@ -21,7 +22,9 @@ struct app {
     struct app_raw_stats st;
     uint8_t img[ACQ_SET_IMG];       /* settings image (R10): flash blob when valid, else stock default constants */
     struct acq_settings set;
-    uint32_t clk_w;                 /* stock RAM word 0x8009E2FC supplied by the caller (initial stock value 250,000,000) */
+    uint32_t clk_w;                 /* stock RAM word 0x8009E2FC (initial stock value 250,000,000) */
+    struct acq_derive_ram ram;      /* stock RAM words 0x8009E2FC..0x8009E30C used by the derivation */
+    struct acq_derive_notes notes;
     uint8_t img_from_flash, cfg_applied;
     int cfg_reason;                 /* why the app is still in NO_CONFIG: 0 none, else acq_session/acq_timebase error */
     uint8_t bufA[APP_BUF], bufB[APP_BUF];
@@ -29,10 +32,10 @@ struct app {
 #define APP_LINK_TEST_WORD 0x123456u   /* stock literal at 0x80015974, written to reg 0x11 at 0x800156F8 and read back at 0x80015700 */
 int  app_init(struct app *a, const struct fpga_ops *o);        /* stock-established link self-test only (reg 0x11 write+readback); DEV: compares */
 int  app_set_config(struct app *a, const struct acq_cfg *c, int64_t scale_d0);
-/* R10: build the configuration from a settings image. blob==NULL means "no valid flash blob" -> stock default constants (0x80012EBC). The blob bytes
- * come from a READ-ONLY flash read of 345 bytes at ACQ_SET_FLASH performed by the caller (no transport here). RUN is entered only if the session accepts
- * the float path AND the timebase word is supported (s[0xD0] != 0). With stock defaults s[0xD0] and s[0xE4] are 0 (derived at run time by stock code
- * that is NOT reconstructed), so defaults alone leave the app in NO_CONFIG with cfg_reason set; nothing is guessed. */
+/* R11: build the configuration exactly as stock does after boot: flash blob (valid marker) or stock default constants -> stock refresh chain
+ * (derivation 0x800070F8 reconstructed natively, differentially verified) -> acq_cfg -> session. blob==NULL means "no valid flash blob" -> defaults.
+ * The blob comes from a READ-ONLY flash read of 345 bytes at ACQ_SET_FLASH performed by the caller (no native flash driver yet). With stock defaults the
+ * derived configuration is valid (cfg_reason==0) and the app enters RUN; a zero divisor or out-of-range index in the settings leaves it in NO_CONFIG. */
 int  app_load_settings(struct app *a, const uint8_t *blob, uint32_t clk_w);
 int  app_step(struct app *a);                                  /* one bounded scheduler tick: capture when RUN, no-op in NO_CONFIG/FAULT */
 int  app_clear_fault(struct app *a);

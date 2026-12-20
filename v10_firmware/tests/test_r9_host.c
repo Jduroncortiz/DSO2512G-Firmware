@@ -145,9 +145,9 @@ static void applife(void)
 {
     static struct app a; struct acq_cfg c = cfg1(); uint32_t v = 0;
     /* link check: the fixture echoes nothing -> reg 0x11 readback 0 != 0x123456 -> FAULT, and no other register was written */
-    nw = 0; CK(app_init(&a, &OPS) == FPGA_ERR_STATE); CK(a.phase == APP_FAULT && nw == 1 && W[0].r == 0x11 && W[0].v == APP_LINK_TEST_WORD && !a.link_ok);
+    nw = 0; CK(app_init(&a, &OPS) == FPGA_ERR_STATE); CK(a.phase == APP_FAULT && nw == 2 && W[0].r == 1 && W[0].v == 1 && W[1].r == 0x11 && W[1].v == APP_LINK_TEST_WORD && !a.link_ok);   /* R11: stock fpga_cmd_init (reg1=1) precedes the link test */
     CK(app_set_config(&a, &c, 0) == FPGA_ERR_STATE); CK(app_clear_fault(&a) == FPGA_ERR_STATE);
-    echo11 = APP_LINK_TEST_WORD; nw = 0; CK(app_init(&a, &OPS) == 0 && a.phase == APP_NO_CONFIG && a.link_ok && nw == 1);
+    echo11 = APP_LINK_TEST_WORD; nw = 0; CK(app_init(&a, &OPS) == 0 && a.phase == APP_NO_CONFIG && a.link_ok && nw == 2);
     nw = 0; CK(app_step(&a) == 0 && nw == 0 && a.frames == 0);                              /* NO_CONFIG: no hardware access */
     CK(app_set_config(&a, &c, 0) == 0 && a.phase == APP_RUN);
     rd_status_seq[0] = 2; rd_status_n = 1; rd_status_i = 0; rd_trig = 10; pat = 128; nw = 0;

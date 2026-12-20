@@ -1,4 +1,5 @@
 #include "acq_settings.h"
+#include "acq_derive.h"
 struct dflt { uint16_t off; uint8_t size; uint32_t val; };
 static const struct dflt k_def[] = {
 #include "acq_settings_tab.inc"
@@ -49,4 +50,15 @@ int acq_apply_config(const struct fpga_ops *o, struct acq_hw_shadow *sh, const s
     if ((r = o->reg_write(ACQ_REG_WIN_A, a + 0x400u)) || (r = o->reg_write(ACQ_REG_WIN_B, b + 0x400u))) return r;
     if ((r = o->reg_write(ACQ_REG_CMD, ACQ_CMD_REG2_A))) return r;
     return o->reg_write(ACQ_REG_CMD, ACQ_CMD_REG2_B);
+}
+int acq_settings_refresh(uint8_t img[ACQ_SET_IMG], struct acq_derive_ram *ram, struct acq_derive_notes *nt)
+{
+    int e; uint64_t tb;
+    if (img[1] != 1 && img[1] != 4 && img[1] != 5) return 0;     /* stock handler returns immediately */
+    if (img[2] == 0) { img[0x40] = 0; img[0x12E] = 0; }
+    e = acq_derive(img, ram, nt);
+    tb = (uint64_t)rd32(img + 0x18) | (uint64_t)rd32(img + 0x1C) << 32;
+    if (img[0] != 0) img[0xF5] = (img[2] == 0 && (int64_t)ram->w16 - (int64_t)tb >= 0) ? 1 : 0;
+    img[0xE8] = 1; img[0xEA] = img[0xED] == 0; img[0x133] = 1;
+    return e;
 }

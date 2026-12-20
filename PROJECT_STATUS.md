@@ -55,3 +55,6 @@ Boot on the instrument; USB enumeration at either speed; any command response fr
 
 ## R10
 Timebase/settings/apply_config reconstructed and verified offline; blocker: scope_update_timebase_params 0x8000745C (rate/depth derivation) unfinished. No physical validation.
+
+## R11
+Stock defaults derive a complete acquisition configuration (ARM-model verified). Open: trigger state machine 0x8001B314 (decoded, not implemented), unidentified FPGA regs 0x10/0x11/0x1A and front-end setup, SPI0 flash read, RMS/calibration. No physical validation.
