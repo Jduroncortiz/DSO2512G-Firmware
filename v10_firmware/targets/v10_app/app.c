@@ -61,15 +61,16 @@ static void stats(struct app *a)
     uint32_t n; const uint8_t *d = acq_session_samples(&a->ses, 0, &n);
     a->st.valid = 0;
     if (!d || !n) return;
-    int32_t mn = 128, mx = -128, sum = 0;
-    for (uint32_t i = 0; i < n; i++) { int32_t v = (int32_t)d[i] - 128; sum += v; if (v > mx) mx = v; if (v < mn) mn = v; }   /* same accumulators as meas_accumulate (S loop) */
-    a->st.vmin = mn; a->st.vmax = mx; a->st.sum = sum; a->st.n = n; a->st.valid = 1;
+    int32_t mn = 128, mx = -128, sum = 0; uint64_t sq = 0;
+    for (uint32_t i = 0; i < n; i++) { int32_t v = (int32_t)d[i] - 128; sum += v; sq += (uint64_t)(int64_t)(v * v); if (v > mx) mx = v; if (v < mn) mn = v; }   /* same accumulators as meas_accumulate (S loop) */
+    a->st.vmin = mn; a->st.vmax = mx; a->st.sum = sum; a->st.sumsq = sq; a->st.n = n; a->st.valid = 1;
 }
 int app_set_hw(struct app *a, const struct fe_pd *pd, uint32_t (*now)(void)) { if (!a || !pd || !now) return FPGA_ERR_RANGE; a->pd = pd; a->now = now; return FPGA_OK; }
 int app_frontend_apply(struct app *a)
 {
     uint32_t v; int r;
     if (!a || a->phase != APP_RUN || !a->pd || !a->ses.ops) return APP_ERR_GATED;
+    if (a->img[1] >= 6 && a->img[1] <= 9) return a->fe_err = APP_ERR_GATED;      /* R13: stock 0x80018148-0x80018168 drives shift-word bits 13/22 from s[0x154]/s[0x155] only for s[1] in 6..9: not reconstructed -> refuse (supported modes 1/4/5 never drive them) */
     if (!a->fe_inited) { if ((r = fe_init(&a->fe, a->pd))) return a->fe_err = r; a->fe_inited = 1; }
     if ((r = fe_reg1a_value(a->img, a->cal, &v)) || (r = a->ses.ops->reg_write(0x1A, v))) return a->fe_err = r;
     if ((r = fe_apply(&a->fe, a->pd, a->ses.ops, a->img, a->cal, 0))) return a->fe_err = r;

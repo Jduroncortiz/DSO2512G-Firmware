@@ -4,6 +4,8 @@
 
 ## Track A — standalone reconstructed V10 firmware (`v10_firmware/`)
 
+*R13 (branch `v10-r13`, experimental): native waveform pipeline/renderer, read-only SPI0 NOR driver, settings and calibration retrieval, raw-code measurements; not physically validated. Details: `docs/V10_R13_REPORT.md`.*
+
 | Component | Source | Status | Notes |
 |---|---|---|---|
 | F1C100s startup / entry | `targets/lcd_bringup/start.S`, `lcd_bringup.ld` | R, compiles | Designed to be loaded by stock boot0 (DRAM/clocks already configured, **S**); **never physically demonstrated to boot**. Not tried via FEL. |

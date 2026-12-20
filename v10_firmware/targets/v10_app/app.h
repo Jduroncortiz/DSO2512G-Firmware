@@ -15,7 +15,7 @@
 #include "wf.h"
 enum app_phase { APP_BOOT = 0, APP_NO_CONFIG, APP_RUN, APP_FAULT };
 #define APP_BUF 3000u
-struct app_raw_stats { int32_t vmin, vmax, sum; uint32_t n; uint8_t valid; };   /* raw offset-binary codes minus 128; no volts (calibration U) */
+struct app_raw_stats { int32_t vmin, vmax, sum; uint32_t n; uint8_t valid; uint64_t sumsq; };   /* raw offset-binary codes minus 128 (CH-A buffer); no volts (calibration U). sumsq = sum (code-128)^2 (scale 1, offset 0: NATIVE, not the stock scaled accumulation) */
 struct app {
     struct acq_session ses;
     enum app_phase phase;
@@ -53,7 +53,7 @@ int  app_load_settings(struct app *a, const uint8_t *blob, uint32_t clk_w);
 /* R12 readiness gate: the capture state machine does not start until the front end (shift chain, offset DACs, reg 0x1A) has been applied from the derived
  * settings with the stock-verified sequence. Elements not reconstructed are listed in fe_gaps; they are NOT replaced by assumptions. */
 #define APP_ERR_GATED (-60)
-#define APP_GAP_WORD_BITS   0x01u   /* shift-word bits 0-7,13-15,22,23 never driven (stock clears 13 and 22 at init; the rest belongs to panel/key scan 0x80012698, U) */
+#define APP_GAP_WORD_BITS   0x01u   /* shift-word bits 0-7,13-15,22,23 never driven (R13: 0..7 = key-matrix drive of scan 0x80012698, left 0 after every scan (S); 13/22 cleared at init 0x800125A0 and driven only for s[1] in 6..9 by 0x800124E8 (refused natively); 17 has its own writer 0x80012678; 14, 15, 23 have NO writer in the image (initial RAM value assumed 0: I, not proven)) */
 #define APP_GAP_SETTLE      0x02u   /* stock settle/scan state machine 0x80012760 and its timers (0x801828F8/0x80182904) not reconstructed */
 #define APP_GAP_CALIB       0x04u   /* calibration arrays are stock DEFAULTS (offset 990000, gain 1000): flash record 0x2B1000 not read -> uncalibrated */
 #define APP_GAP_SIGGEN      0x08u   /* regs 0x10/0x11, reg6 bit1/2: provisional signal-source interpretation (I); not written */

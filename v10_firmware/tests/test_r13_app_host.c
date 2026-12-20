@@ -62,12 +62,14 @@ int main(void)
     CK(a.img[0xEC] == 2 && !a.wf_valid); status = 3; r = app_step(&a);
     CK(r == 0 && a.frames == 1 && a.st.valid && a.wf_valid && a.wf_src == 1 && a.wf_frames == 1);
     { unsigned f = a.img[0xE0] | a.img[0xE1] << 8, l = a.img[0xE2] | a.img[0xE3] << 8, bad = 0; for (unsigned x = f; x <= l; x++) if (a.wfa.row_hi[x] > a.wfa.row_lo[x]) bad++; CK(bad == 0 && l < 300); }
+    { uint32_t n = 0; const uint8_t *d = acq_session_samples(&a.ses, 0, &n); uint64_t sq = 0; long long sm = 0; for (uint32_t i = 0; i < n; i++) { long v = (long)d[i] - 128; sq += (uint64_t)(v * v); sm += v; } CK(n == a.st.n && sq == a.st.sumsq && sm == a.st.sum); }
     memset(fb, 0, sizeof fb); CK(app_view_draw(&a, &BK) == 0); if (getenv("DBG")) { unsigned nz = 0; for (int y = 26; y < 186; y++) for (int x = 10; x < 310; x++) nz += fb[y][x] != 0; printf("nonzero %u fb[101][100]=%04x fb[101][11]=%04x w=%d\n", nz, fb[101][100], fb[101][11], wx1); } if (getenv("DBG")) printf("E0 %u E2 %u n=%u rows %u %u src %d\n", a.img[0xE0] | a.img[0xE1] << 8, a.img[0xE2] | a.img[0xE3] << 8, count_color(0xFFE0, 10, 26, 300, 160), a.wfa.row_hi[5], a.wfa.row_lo[5], a.wf_src); CK(count_color(0xFFE0, 10, 26, 300, 160) > 50 && count_color(0x07FF, 10, 26, 300, 160) > 50);              /* both channel traces present */
     CK(fresh(&a) == 0); status = 0; for (int i = 0; i < 400 && a.img[0xEC] != 2; i++) (void)app_step(&a);
     fail_burst = 1; status = 3; r = app_step(&a);
     CK(r != 0 && a.frames == 0 && !a.wf_valid && !a.st.valid && a.phase == APP_FAULT);
     memset(fb, 0, sizeof fb); CK(app_view_draw(&a, &BK) == 0); CK(count_color(0xFFE0, 10, 26, 300, 160) == 0 && count_color(0x07FF, 10, 26, 300, 160) == 0);                 /* a failed acquisition is never drawn as a waveform */
     fail_burst = 0;
+    CK(fresh(&a) == 0); a.img[1] = 6; a.fe_ready = 0; CK(app_frontend_apply(&a) == APP_ERR_GATED && !a.fe_ready);                 /* stock modes 6..9 drive bits 13/22: refused */
     /* f) roll: state machine runs, envelope read-out publishes the partial window, no trigger frame is counted */
     CK(fresh(&a) == 0); (void)app_step(&a); a.img[0xED] = 1; a.img[0xEC] = 0; a.img[0xE8] = 1; status = 3; for (int i = 0; i < 400; i++) (void)app_step(&a);
     CK(a.roll_steps > 0 && a.frames == 0 && a.phase == APP_RUN);

@@ -45,6 +45,9 @@ static int draw_wave(const struct app *a, const struct lcd_backend *b)
     }
     return 0;
 }
+static uint32_t isqrt64(uint64_t v) { uint64_t r = 0, bit = 1ull << 62; while (bit > v) bit >>= 2; while (bit) { if (v >= r + bit) { v -= r + bit; r = (r >> 1) + bit; } else r >>= 1; bit >>= 2; } return (uint32_t)r; }
+/* raw-code summary (NATIVE integer arithmetic, truncating; stock post-loop rounding of 0x80006AD8 is not reconstructed): codes are (byte-128) */
+static char *x100(char *o, int64_t v) { if (v < 0) { *o++ = '-'; v = -v; } o = u32s(o, (uint32_t)(v / 100)); *o++ = '.'; *o++ = (char)('0' + (v / 10) % 10); *o++ = (char)('0' + v % 10); return o; }
 int app_view_draw(const struct app *a, const struct lcd_backend *b)
 {
     static const char *const ph[] = { "BOOT", "NO CONFIG", "RUN", "FAULT" };
@@ -56,21 +59,27 @@ int app_view_draw(const struct app *a, const struct lcd_backend *b)
     if ((r = gfx_text(b, 4, 4, m, 2, a->phase == APP_FAULT ? 0xF800 : 0xFFFF, 0x0000)) < 0) return r;
     if (a->cfg_reason == 0 && a->phase != APP_BOOT && a->set.rate_d) { char t[40]; *scale_txt(t, a) = 0; if ((r = gfx_text(b, 150, 4, t, 1, 0x07FF, 0x0000)) < 0) return r; }
     if ((r = draw_wave(a, b))) return r;
-    if ((r = lcd_fill_rect(b, 0, PY + PH + 4, LCD_W, 34, 0x0000))) return r;
+    if ((r = lcd_fill_rect(b, 0, PY + PH + 4, LCD_W, 50, 0x0000))) return r;
     o = m; o = cat(o, "RAW CODES, NOT CALIBRATED  SRC "); o = cat(o, a->wf_src == 1 ? "ENV" : a->wf_src == 2 ? "BUF" : "-"); *o = 0;
     if ((r = gfx_text(b, 4, PY + PH + 6, m, 1, 0xFFE0, 0x0000)) < 0) return r;
     if (a->cfg_reason == 0 && a->phase != APP_BOOT) {
         int64_t va = (int64_t)(int32_t)((uint32_t)a->img[0x4C] | (uint32_t)a->img[0x4D] << 8 | (uint32_t)a->img[0x4E] << 16 | (uint32_t)a->img[0x4F] << 24);
         int64_t vb = (int64_t)(int32_t)((uint32_t)a->img[0x90] | (uint32_t)a->img[0x91] << 8 | (uint32_t)a->img[0x92] << 16 | (uint32_t)a->img[0x93] << 24);
         o = m; o = cat(o, "A "); o = volt_txt(o, va); o = cat(o, "/DIV"); if (a->img[2]) { o = cat(o, "  B "); o = volt_txt(o, vb); o = cat(o, "/DIV"); } *o = 0;   /* units micro-volt per division: INFERENCE (I) */
-        if ((r = gfx_text(b, 4, PY + PH + 16, m, 1, 0xFFFF, 0x0000)) < 0) return r;
+        if ((r = gfx_text(b, 4, PY + PH + 14, m, 1, 0xFFFF, 0x0000)) < 0) return r;
     }
     o = m; o = cat(o, "SET "); o = cat(o, a->nvm_set_state == APP_NVM_FLASH ? "FLASH" : a->nvm_set_state == APP_NVM_DEFAULT_MARKER ? "DEFAULT" : a->nvm_set_state == APP_NVM_READ_ERROR ? "READ ERR" : "BUILTIN");
     o = cat(o, "  CAL "); o = cat(o, a->nvm_cal_state == NVM_CAL_RECORD_UNVERIFIED ? "REC UNVERIFIED" : a->nvm_cal_state == NVM_CAL_READ_ERROR ? "READ ERR" : "STOCK DEFAULT"); *o = 0;
-    if ((r = gfx_text(b, 4, PY + PH + 26, m, 1, 0xFD20, 0x0000)) < 0) return r;
-    if (a->st.valid) { o = m; o = cat(o, "RAW MIN "); o = s32s(o, a->st.vmin); o = cat(o, " MAX "); o = s32s(o, a->st.vmax); o = cat(o, " SUM "); o = s32s(o, a->st.sum); o = cat(o, " N "); o = u32s(o, a->st.n); *o = 0;
-        if ((r = lcd_fill_rect(b, 0, PY + PH + 40, LCD_W, 10, 0x0000))) return r;
-        if ((r = gfx_text(b, 4, PY + PH + 42, m, 1, 0x07E0, 0x0000)) < 0) return r; }
+    if ((r = gfx_text(b, 4, PY + PH + 23, m, 1, 0xFD20, 0x0000)) < 0) return r;
+    if (a->st.valid) { o = m; o = cat(o, "RAW MIN "); o = s32s(o, a->st.vmin); o = cat(o, " MAX "); o = s32s(o, a->st.vmax); o = cat(o, " SUM "); o = s32s(o, a->st.sum); o = cat(o, " PP "); o = u32s(o, (uint32_t)(a->st.vmax - a->st.vmin)); *o = 0;
+        if ((r = lcd_fill_rect(b, 0, PY + PH + 31, LCD_W, 9, 0x0000))) return r;
+        if ((r = gfx_text(b, 4, PY + PH + 32, m, 1, 0x07E0, 0x0000)) < 0) return r; }
+    if (a->st.valid && a->st.n) {
+        int64_t mean = (int64_t)a->st.sum * 100 / (int64_t)a->st.n; uint64_t ms = a->st.sumsq * 10000u / a->st.n, mm = (uint64_t)(mean * mean);
+        o = m; o = cat(o, "AVG "); o = x100(o, mean); o = cat(o, " RMS "); o = x100(o, (int64_t)isqrt64(ms)); o = cat(o, " ACRMS "); o = x100(o, (int64_t)isqrt64(ms > mm ? ms - mm : 0)); o = cat(o, " (CODES)"); *o = 0;
+        if ((r = lcd_fill_rect(b, 0, PY + PH + 40, LCD_W, 9, 0x0000))) return r;
+        if ((r = gfx_text(b, 4, PY + PH + 41, m, 1, 0x07E0, 0x0000)) < 0) return r;
+    }
     if (a->phase == APP_NO_CONFIG) { o = m; o = cat(o, "NO ACQ CONFIG, REASON "); o = s32s(o, a->cfg_reason); *o = 0; if ((r = gfx_text(b, PX + 8, PY + 24, m, 1, 0xFD20, 0x0000)) < 0) return r; }
-    return gfx_text(b, 4, 228, a->link_ok ? "FPGA LINK OK  NOT HW VALIDATED" : "FPGA LINK FAIL", 1, a->link_ok ? 0x07E0 : 0xF800, 0x0000) < 0 ? -1 : 0;
+    return gfx_text(b, 4, 233, a->link_ok ? "FPGA LINK OK  NOT HW VALIDATED" : "FPGA LINK FAIL", 1, a->link_ok ? 0x07E0 : 0xF800, 0x0000) < 0 ? -1 : 0;
 }

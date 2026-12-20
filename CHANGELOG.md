@@ -34,3 +34,6 @@ Detailed per-iteration reports are kept verbatim in `docs/history/`.
 
 ## V10-R12 (local branch v10-r12, unpublished)
 - Native front-end (shift chain, offset DAC, gain flags), software timers, capture/trigger state machine incl. roll state, readiness gate; all differentially verified against stock in the ARM model. Waveform/measurement/flash read not done. See docs/V10_R12_REPORT.md.
+
+## V10-R13 (experimental, branch v10-r13, unpublished)
+- Read-only SPI0 NOR driver (opcode 0x03 only), persistent settings and calibration retrieval (no write-back), native waveform pipeline (stock-equal column selection, spike filter, row conversion), native renderer, roll via envelope read-out (inference), raw-code measurement summary, shift-word gate for s[1] 6..9. Stock auto-calibration and flash-writing routines deliberately not implemented. See docs/V10_R13_REPORT.md.
