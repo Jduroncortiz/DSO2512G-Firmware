@@ -14,6 +14,7 @@
 #include "nvm_cal.h"
 #include "wf.h"
 #include "keypad.h"
+#include "meas_time.h"
 enum app_phase { APP_BOOT = 0, APP_NO_CONFIG, APP_RUN, APP_FAULT };
 #define APP_BUF 3000u
 struct app_raw_stats { int32_t vmin, vmax, sum; uint32_t n; uint8_t valid; uint64_t sumsq; };   /* raw offset-binary codes minus 128 (CH-A buffer); no volts (calibration U). sumsq = sum (code-128)^2 (scale 1, offset 0: NATIVE, not the stock scaled accumulation) */
@@ -25,6 +26,7 @@ struct app {
     int last_err;
     uint32_t frames, faults;
     struct app_raw_stats st;
+    struct meas_nom nom; struct meas_td td; int td_err;   /* R14: NOMINAL (stock default scale, unvalidated) voltages and independent period/duty of the CH-A capture */
     uint8_t img[ACQ_SET_IMG];       /* settings image (R10): flash blob when valid, else stock default constants */
     struct acq_settings set;
     uint32_t clk_w;                 /* stock RAM word 0x8009E2FC (initial stock value 250,000,000) */

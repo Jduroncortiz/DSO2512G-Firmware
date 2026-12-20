@@ -64,6 +64,8 @@ static void stats(struct app *a)
     int32_t mn = 128, mx = -128, sum = 0; uint64_t sq = 0;
     for (uint32_t i = 0; i < n; i++) { int32_t v = (int32_t)d[i] - 128; sum += v; sq += (uint64_t)(int64_t)(v * v); if (v > mx) mx = v; if (v < mn) mn = v; }   /* same accumulators as meas_accumulate (S loop) */
     a->st.vmin = mn; a->st.vmax = mx; a->st.sum = sum; a->st.sumsq = sq; a->st.n = n; a->st.valid = 1;
+    { int32_t vd = (int32_t)((uint32_t)a->img[0x4C] | (uint32_t)a->img[0x4D] << 8 | (uint32_t)a->img[0x4E] << 16 | (uint32_t)a->img[0x4F] << 24); a->nom.valid = 0; (void)meas_nominal(mn, mx, sum, sq, n, vd, &a->nom); }
+    a->td_err = meas_period_duty(d, n, &a->td);
 }
 int app_set_hw(struct app *a, const struct fe_pd *pd, uint32_t (*now)(void)) { if (!a || !pd || !now) return FPGA_ERR_RANGE; a->pd = pd; a->now = now; return FPGA_OK; }
 int app_frontend_apply(struct app *a)

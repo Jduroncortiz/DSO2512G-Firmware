@@ -45,9 +45,6 @@ static int draw_wave(const struct app *a, const struct lcd_backend *b)
     }
     return 0;
 }
-static uint32_t isqrt64(uint64_t v) { uint64_t r = 0, bit = 1ull << 62; while (bit > v) bit >>= 2; while (bit) { if (v >= r + bit) { v -= r + bit; r = (r >> 1) + bit; } else r >>= 1; bit >>= 2; } return (uint32_t)r; }
-/* raw-code summary (NATIVE integer arithmetic, truncating; stock post-loop rounding of 0x80006AD8 is not reconstructed): codes are (byte-128) */
-static char *x100(char *o, int64_t v) { if (v < 0) { *o++ = '-'; v = -v; } o = u32s(o, (uint32_t)(v / 100)); *o++ = '.'; *o++ = (char)('0' + (v / 10) % 10); *o++ = (char)('0' + v % 10); return o; }
 static int draw_menu(const struct app *a, const struct lcd_backend *b)
 {
     static const char *const nm[CTL_COUNT] = { "RUN/STOP", "TIMEBASE", "CHANNELS", "A RANGE", "A POS", "A CPL BIT", "B RANGE", "B POS", "B CPL BIT" };
@@ -85,7 +82,7 @@ int app_view_draw(const struct app *a, const struct lcd_backend *b)
     if (a->img[0x131] & 1) { if ((r = draw_menu(a, b))) return r; }
     if (a->wf_valid && a->wf_epoch != a->set_epoch && (r = gfx_text(b, PX + 4, PY + PH - 12, "RETAINED: OLD SETTINGS", 1, 0xFD20, 0x0000)) < 0) return r;
     if ((r = lcd_fill_rect(b, 0, PY + PH + 4, LCD_W, 50, 0x0000))) return r;
-    o = m; o = cat(o, "RAW CODES, NOT CALIBRATED  SRC "); o = cat(o, a->wf_src == 1 ? "ENV" : a->wf_src == 2 ? "BUF" : "-"); *o = 0;
+    o = m; o = cat(o, "RAW/NOMINAL, NOT VALIDATED  SRC "); o = cat(o, a->wf_src == 1 ? "ENV" : a->wf_src == 2 ? "BUF" : "-"); *o = 0;
     if ((r = gfx_text(b, 4, PY + PH + 6, m, 1, 0xFFE0, 0x0000)) < 0) return r;
     if (a->cfg_reason == 0 && a->phase != APP_BOOT) {
         int64_t va = (int64_t)(int32_t)((uint32_t)a->img[0x4C] | (uint32_t)a->img[0x4D] << 8 | (uint32_t)a->img[0x4E] << 16 | (uint32_t)a->img[0x4F] << 24);
@@ -96,12 +93,13 @@ int app_view_draw(const struct app *a, const struct lcd_backend *b)
     o = m; o = cat(o, "SET "); o = cat(o, a->nvm_set_state == APP_NVM_FLASH ? "FLASH" : a->nvm_set_state == APP_NVM_DEFAULT_MARKER ? "DEFAULT" : a->nvm_set_state == APP_NVM_READ_ERROR ? "READ ERR" : "BUILTIN");
     o = cat(o, "  CAL "); o = cat(o, a->nvm_cal_state == NVM_CAL_RECORD_UNVERIFIED ? "REC UNVERIFIED" : a->nvm_cal_state == NVM_CAL_READ_ERROR ? "READ ERR" : "STOCK DEFAULT"); *o = 0;
     if ((r = gfx_text(b, 4, PY + PH + 23, m, 1, 0xFD20, 0x0000)) < 0) return r;
-    if (a->st.valid) { o = m; o = cat(o, "RAW MIN "); o = s32s(o, a->st.vmin); o = cat(o, " MAX "); o = s32s(o, a->st.vmax); o = cat(o, " SUM "); o = s32s(o, a->st.sum); o = cat(o, " PP "); o = u32s(o, (uint32_t)(a->st.vmax - a->st.vmin)); *o = 0;
+    if (a->st.valid) { o = m; o = cat(o, "RAW MIN "); o = s32s(o, a->st.vmin); o = cat(o, " MAX "); o = s32s(o, a->st.vmax); o = cat(o, " SUM "); o = s32s(o, a->st.sum); o = cat(o, " PP "); o = u32s(o, (uint32_t)(a->st.vmax - a->st.vmin));
+        if (!a->td_err) { o = cat(o, " T "); o = u32s(o, a->td.period_q8 >> 8); o = cat(o, "."); o = u32s(o, ((a->td.period_q8 & 255u) * 10u) >> 8); o = cat(o, "SMP D "); o = u32s(o, a->td.duty_x10 / 10u); o = cat(o, "%"); }
+        *o = 0;
         if ((r = lcd_fill_rect(b, 0, PY + PH + 31, LCD_W, 9, 0x0000))) return r;
         if ((r = gfx_text(b, 4, PY + PH + 32, m, 1, 0x07E0, 0x0000)) < 0) return r; }
-    if (a->st.valid && a->st.n && a->wf_epoch == a->set_epoch) {
-        int64_t mean = (int64_t)a->st.sum * 100 / (int64_t)a->st.n; uint64_t ms = a->st.sumsq * 10000u / a->st.n, mm = (uint64_t)(mean * mean);
-        o = m; o = cat(o, "AVG "); o = x100(o, mean); o = cat(o, " RMS "); o = x100(o, (int64_t)isqrt64(ms)); o = cat(o, " ACRMS "); o = x100(o, (int64_t)isqrt64(ms > mm ? ms - mm : 0)); o = cat(o, " (CODES)"); *o = 0;
+    if (a->st.valid && a->st.n && a->wf_epoch == a->set_epoch && a->nom.valid) {
+        char *q = m; q = cat(q, "NOM PP "); q = volt_txt(q, a->nom.pp_uv); q = cat(q, " AVG "); q = volt_txt(q, a->nom.avg_uv < 0 ? -a->nom.avg_uv : a->nom.avg_uv); q = cat(q, " RMS "); q = volt_txt(q, a->nom.rms_uv); q = cat(q, " AC "); q = volt_txt(q, a->nom.acrms_uv); *q = 0;
         if ((r = lcd_fill_rect(b, 0, PY + PH + 40, LCD_W, 9, 0x0000))) return r;
         if ((r = gfx_text(b, 4, PY + PH + 41, m, 1, 0x07E0, 0x0000)) < 0) return r;
     }
