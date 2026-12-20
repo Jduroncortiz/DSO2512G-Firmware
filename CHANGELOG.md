@@ -31,3 +31,6 @@ Detailed per-iteration reports are kept verbatim in `docs/history/`.
 
 ## V10-R11 (local branch v10-r11, unpublished)
 - Reconstructed the sampling-parameter derivation 0x800070F8 (tables recovered), the key-255 refresh chain, stock-default configuration; app now reaches RUN from stock defaults (offline only). Not hardware validated. See docs/V10_R11_REPORT.md.
+
+## V10-R12 (local branch v10-r12, unpublished)
+- Native front-end (shift chain, offset DAC, gain flags), software timers, capture/trigger state machine incl. roll state, readiness gate; all differentially verified against stock in the ARM model. Waveform/measurement/flash read not done. See docs/V10_R12_REPORT.md.

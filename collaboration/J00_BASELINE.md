@@ -43,3 +43,6 @@ Baseline for R10: branch `v10-r10` from `v10-r9` (`0a0a2dd4bed1a315ab3ab9552f8e5
 
 ## R11 note
 Plan and V9 repo still not supplied; baseline for R11 is `v10-r11` on `v10-r10` (a1edaa0). J00 files remain unaligned to the plan.
+
+## R12 note
+Plan and V9 repo still not supplied; R12 baseline v10-r11 (4f271c4).

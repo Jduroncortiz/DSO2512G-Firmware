@@ -58,3 +58,6 @@ Timebase/settings/apply_config reconstructed and verified offline; blocker: scop
 
 ## R11
 Stock defaults derive a complete acquisition configuration (ARM-model verified). Open: trigger state machine 0x8001B314 (decoded, not implemented), unidentified FPGA regs 0x10/0x11/0x1A and front-end setup, SPI0 flash read, RMS/calibration. No physical validation.
+
+## R12
+Front end, timers, trigger machine (incl. roll) native and model-verified; app gated until front end applied. Open: waveform renderer, RMS/measurements, SPI0 flash read, panel scan, roll readout, calibration load. No physical validation.
