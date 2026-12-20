@@ -19,7 +19,11 @@
 | Acquisition ring arithmetic | `acq_plan.c` | R, H | Bit-exact with stock arithmetic incl. signed 64-bit divide; checked variants marked DEV. |
 | Runtime support | `aeabi_div.c` | R, H | Division helpers; no libgcc linked. |
 | Application | `targets/lcd_bringup/main.c` | R, compiles | Diagnostic status page + panel row display. No FPGA access, no PE6/power latch writes, no shutdown. |
-| Host tests | `tests/test_v10_host.c`, `test_r5_host.c` | H | run under ASan/UBSan (results in `DEVELOPER_PREVIEW_BUILD_REPORT.md`). |
+| Capture control (R9) | `acq_ctrl.c` | R, H, ARM-model differential | setup_capture, trigger position, trigger word, arm/disarm, status; timebase 0x8000FA28 **not** reconstructed (U). |
+| Acquisition session (R9) | `acq_session.c` | R (I for the wait order), H | Bounded capture cycle, validity flag, fault state; no data is synthesised. |
+| Measurement loop (R9) | `meas_acc.c` | R, ARM-model differential | Accumulation loop only; post-loop normalisation/RMS **U**. |
+| Application lifecycle (R9) | `targets/v10_app/` | R, compiles, H | Stays in NO_CONFIG until a configuration source exists; no hardware run. |
+| Host tests | `tests/test_v10_host.c`, `test_r5_host.c`, `test_r9_host.c` | H | run under ASan/UBSan (results in `DEVELOPER_PREVIEW_BUILD_REPORT.md`). |
 | Minimal V10 target | `arm_build/minimal_v10/` | compiles | Early minimal UART/boot probe; its README predates the R5 drivers. |
 | Boot on hardware, display output, UART output | — | **U** | Never run. |
 

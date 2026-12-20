@@ -35,3 +35,12 @@ V9: little-endian reads, 0x7D0 increment, 0x1800 wrap, reg 0x0F readiness poll; 
 
 ## SINGLE acquisition
 `single_investigation/` reports on the mean-voltage anomaly in SINGLE mode (hypothesis credited to skysurf); static analysis only, with a binary regression script that needs your own stock body.
+
+## R9 additions (V2.0.5-III, S/R; ARM-model differential, not hardware-validated)
+* `fpga_setup_capture` 0x8000F6AC: reg2 bit3 ← flag; reg3 ← start index (ring-start/clamp/zero rule of 0x8000F6D4–F718, <<1 if chB, masked to 20 bits); reg0x0B ← f2u(F·(chB==0 ? 0.5 : 1) − 1.0); reg0x0C ← s[0xE2]−s[0xE0]+1; reg1 ← 0x10.
+* `fpga_get_trigger_pos` 0x8000F660: reg0x09; unless s[0xED]≠0: −4 and, if negative, + word 0x8009E300; signed /2 if chB==1.
+* `fpga_set_trigger` 0x8000FC58: reg0x05 = en<<17 | s[0x40]<<16 | hi<<8 | lo; (lo,hi) = (v, v+10) if en else (v−10, v), each clamped to 8..250.
+* Status register 0x0F: bit1 is polled until set by the max/min reader 0x80011B34 (two passes, 2·n bytes each, n ≤ 500, error strings "read maxmin1/2"); bit0 gates the trigger-position read in the main loop (0x8001B578). Meanings are inferences (I).
+* Boot: reg 0x11 ← 0x123456 then read back and printed (0x800156F0–0x80015704); fpga_arm(250) follows.
+* Stats loop 0x80006AD8: scale = s[0x90]/25 (magic 0x51EB851F), Σ(b−128), min/max, 64-bit Σ(scale·(b−128) − off)².
+* Not reconstructed: timebase 0x8000FA28, main-loop capture/SINGLE state machine, stats post-loop.

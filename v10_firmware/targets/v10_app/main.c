@@ -1,0 +1,45 @@
+/* V10 standalone application target (R9). Same bring-up as lcd_bringup (timer1, UART2, LCD, PWM1 backlight) plus FPGA SPI1 init, the stock-established
+ * link self-test and the acquisition lifecycle (app.c). NOT physically validated. No flash/EXE header is produced. Not run on hardware. */
+#include "f1c100s_timer.h"
+#include "f1c100s_pio.h"
+#include "f1c100s_pwm.h"
+#include "f1c100s_uart.h"
+#include "gfx.h"
+#include "lcd_ctrl.h"
+#include "app.h"
+#define STOCK_CPU_HZ 408000000u
+#define POLL 2000000u
+extern const struct lcd_backend v10_lcd_backend;
+extern const struct fpga_ops v10_fpga_ops;
+int v10_lcd_start(void);
+int v10_fpga_init(void);
+unsigned v10_panel_direct(void);
+int app_view_draw(const struct app *a, const struct lcd_backend *b);
+static struct app g_app;
+static int g_uart_ok;
+static void say(const char *s) { if (g_uart_ok) (void)f1c_uart_puts(2, s, POLL); }
+int main(void)
+{
+    if (f1c_timer1_init()) return 1;
+    f1c_pio_config(F1C_PORT_D, 0x6000u, 3, F1C_PULL_DOWN);
+    g_uart_ok = (f1c_uart_init(2, STOCK_CPU_HZ, 115200) == 0);
+    say("\r\nDSO2512G V10 APP R9 EXPERIMENTAL\r\n");
+    if (v10_lcd_start()) { say("FAIL LCD\r\n"); return 2; }
+    (void)lcd_fill_rect(&v10_lcd_backend, 0, 0, LCD_W, LCD_H, 0x0000);
+    if (f1c_pwm1_init(10000u, POLL)) { say("FAIL PWM\r\n"); return 3; }
+    f1c_pio_config(F1C_PORT_F, 0x20u, 4, F1C_PULL_NONE);
+    if (f1c_pwm1_set_percent(10000u, 50u, POLL)) { say("FAIL PWM\r\n"); return 3; }
+    int r = v10_fpga_init();
+    if (!r) r = app_init(&g_app, &v10_fpga_ops);
+    else { g_app.phase = APP_FAULT; g_app.last_err = r; }
+    say(r ? "FPGA FAIL\r\n" : "FPGA LINK OK\r\n");
+    f1c_pio_config(F1C_PORT_D, 0x1800u, F1C_MODE_IN, F1C_PULL_DOWN);              /* PD11/PD12 inputs only, as stock 0x80012520 */
+    unsigned last = 0xFFu; uint32_t shown = 0xFFFFFFFFu;
+    for (;;) {
+        (void)app_step(&g_app);                                                   /* bounded; no-op without configuration */
+        unsigned d = v10_panel_direct();                                          /* read-only row sample; key meaning is U */
+        if (d != last) { last = d; say(d ? "ROW ACTIVE\r\n" : "ROWS IDLE\r\n"); }
+        if (g_app.frames != shown || g_app.phase != APP_RUN) { if (g_app.frames != shown || shown == 0xFFFFFFFFu) { shown = g_app.frames; (void)app_view_draw(&g_app, &v10_lcd_backend); } }
+        if (f1c_delay_ms(20)) say("TIMER FAIL\r\n");
+    }
+}

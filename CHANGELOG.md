@@ -1,5 +1,9 @@
 # Changelog (technical, user-visible)
 
+## V10-R9 (branch `v10-r9`, unreleased, private)
+* Track A: new capture-control register layer (`acq_ctrl`), bounded acquisition session (`acq_session`), measurement accumulation loop (`meas_acc`), 64-bit EABI divide helpers and an application lifecycle target (`targets/v10_app`). Differentially checked against the stock routines in an ARM model; not hardware-validated. See `docs/V10_R9_REPORT.md`, `collaboration/`.
+* Frozen R8.1 candidate, manifests, tag and Track B untouched.
+
 ## Developer Preview R8.1 — final publication assembly (no firmware change)
 * Frozen R8.1 firmware source, payload, manifest and extension binary are unchanged (hashes in `COMPATIBILITY.md`/`BUILD_INSTRUCTIONS.md`).
 * Licensing: MIT for original contributions (`LICENSE`, `LICENSE_SCOPE.md`); provenance rewritten.
