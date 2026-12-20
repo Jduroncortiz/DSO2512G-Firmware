@@ -1,4 +1,5 @@
 #include "app.h"
+#include "nor_ro.h"
 int app_init(struct app *a, const struct fpga_ops *o)
 {
     uint32_t v = 0; int r;
@@ -35,6 +36,24 @@ int app_load_settings(struct app *a, const uint8_t *blob, uint32_t clk_w)
     if ((r = acq_session_set_cfg(&a->ses, &a->set.cfg, a->set.scale_d0))) { a->cfg_reason = r; return r; }
     a->cfg_reason = 0; a->phase = APP_RUN;
     return FPGA_OK;
+}
+int app_load_persistent(struct app *a, int (*rd)(uint32_t, uint8_t *, uint32_t), uint32_t clk_w)
+{
+    uint8_t rec[NVM_CAL_REC], blob[ACQ_SET_BLOB], cal[FE_CAL_SIZE]; int r, rc;
+    if (!a || a->phase == APP_BOOT || a->phase == APP_FAULT) return FPGA_ERR_STATE;
+    if (!rd) { a->nvm_set_state = APP_NVM_READ_ERROR; a->nvm_cal_state = NVM_CAL_READ_ERROR; a->nvm_err = NOR_RO_ERR_INIT; a->phase = APP_NO_CONFIG; a->cfg_reason = a->nvm_err; return a->nvm_err; }
+    a->nvm_set_state = APP_NVM_UNREAD; a->nvm_cal_state = NVM_CAL_UNREAD; a->nvm_err = 0;
+    if ((rc = rd(NVM_CAL_FLASH, rec, NVM_CAL_REC)) || (r = rd(ACQ_SET_FLASH, blob, ACQ_SET_BLOB))) {
+        a->nvm_set_state = APP_NVM_READ_ERROR; a->nvm_cal_state = NVM_CAL_READ_ERROR; a->nvm_err = rc ? rc : NOR_RO_ERR_XFER;
+        a->phase = APP_NO_CONFIG; a->ses.state = ACQ_NO_CONFIG; a->cfg_reason = a->nvm_err; a->fe_ready = 0; return a->nvm_err;
+    }
+    (void)r;
+    r = app_load_settings(a, blob, clk_w);                                   /* resets a->cal to stock defaults and the gap mask */
+    a->nvm_set_state = a->img_from_flash ? APP_NVM_FLASH : APP_NVM_DEFAULT_MARKER;
+    if (!a->img_from_flash) { a->nvm_cal_state = NVM_CAL_DEFAULT_SETTINGS; return r; }   /* stock: invalid settings -> defaults for settings AND calibration */
+    fe_cal_defaults(cal); a->nvm_cal_state = (uint8_t)nvm_cal_load(cal, rec);
+    if (a->nvm_cal_state == NVM_CAL_RECORD_UNVERIFIED) { for (unsigned i = 0; i < FE_CAL_SIZE; i++) a->cal[i] = cal[i]; a->fe_gaps = (a->fe_gaps & ~APP_GAP_CALIB) | APP_GAP_CALVER; }
+    return r;
 }
 static void stats(struct app *a)
 {

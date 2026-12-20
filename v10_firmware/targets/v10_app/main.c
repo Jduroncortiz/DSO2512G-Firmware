@@ -7,6 +7,7 @@
 #include "gfx.h"
 #include "lcd_ctrl.h"
 #include "app.h"
+#include "nor_ro.h"
 #define STOCK_CPU_HZ 408000000u
 #define POLL 2000000u
 extern const struct lcd_backend v10_lcd_backend;
@@ -29,7 +30,7 @@ int main(void)
     if (f1c_timer1_init()) return 1;
     f1c_pio_config(F1C_PORT_D, 0x6000u, 3, F1C_PULL_DOWN);
     g_uart_ok = (f1c_uart_init(2, STOCK_CPU_HZ, 115200) == 0);
-    say("\r\nDSO2512G V10 APP R12 EXPERIMENTAL\r\n");
+    say("\r\nDSO2512G V10 APP R13 EXPERIMENTAL\r\n");
     if (v10_lcd_start()) { say("FAIL LCD\r\n"); return 2; }
     (void)lcd_fill_rect(&v10_lcd_backend, 0, 0, LCD_W, LCD_H, 0x0000);
     if (f1c_pwm1_init(10000u, POLL)) { say("FAIL PWM\r\n"); return 3; }
@@ -37,7 +38,7 @@ int main(void)
     if (f1c_pwm1_set_percent(10000u, 50u, POLL)) { say("FAIL PWM\r\n"); return 3; }
     int r = v10_fpga_init();
     if (!r) r = app_init(&g_app, &v10_fpga_ops);
-    if (!r) { if (!app_load_settings(&g_app, NULL, ACQ_TB_REG7_DEFAULT_CLOCK)) (void)app_set_hw(&g_app, &g_pd, now_fn); }      /* stock default constants + reconstructed derivation (no flash reader yet: a valid flash image is not consulted) */
+    if (!r) { int nr = nor_ro_init(); if (nr) say("FAIL NOR INIT\r\n"); if (!app_load_persistent(&g_app, nr ? 0 : nor_ro_read, ACQ_TB_REG7_DEFAULT_CLOCK)) (void)app_set_hw(&g_app, &g_pd, now_fn); else say("PERSIST GATED\r\n"); }      /* R13: READ-ONLY flash (settings 0x2B0000, calibration 0x2B1000); never written; failure -> gated */
     else { g_app.phase = APP_FAULT; g_app.last_err = r; }
     say(r ? "FPGA FAIL\r\n" : "FPGA LINK OK\r\n");
     f1c_pio_config(F1C_PORT_D, 0x1800u, F1C_MODE_IN, F1C_PULL_DOWN);              /* PD11/PD12 inputs only, as stock 0x80012520 */

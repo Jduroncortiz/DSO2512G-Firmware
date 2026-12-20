@@ -11,6 +11,7 @@
 #include "acq_derive.h"
 #include "acq_trig.h"
 #include "frontend.h"
+#include "nvm_cal.h"
 enum app_phase { APP_BOOT = 0, APP_NO_CONFIG, APP_RUN, APP_FAULT };
 #define APP_BUF 3000u
 struct app_raw_stats { int32_t vmin, vmax, sum; uint32_t n; uint8_t valid; };   /* raw offset-binary codes minus 128; no volts (calibration U) */
@@ -34,6 +35,7 @@ struct app {
     const struct fe_pd *pd; uint32_t (*now)(void);  /* board hooks (PD data port, 3 MHz down counter); NULL -> acquisition stays gated */
     uint8_t fe_ready, fe_inited; uint32_t fe_gaps; int fe_err;
     uint32_t last_ev, roll_steps;
+    uint8_t nvm_set_state, nvm_cal_state; int nvm_err;   /* R13: persistent-data provenance (enum app_nvm_set / nvm_cal_state) */
     int cfg_reason;                 /* why the app is still in NO_CONFIG: 0 none, else acq_session/acq_timebase error */
     uint8_t bufA[APP_BUF], bufB[APP_BUF];
 };
@@ -52,7 +54,13 @@ int  app_load_settings(struct app *a, const uint8_t *blob, uint32_t clk_w);
 #define APP_GAP_SETTLE      0x02u   /* stock settle/scan state machine 0x80012760 and its timers (0x801828F8/0x80182904) not reconstructed */
 #define APP_GAP_CALIB       0x04u   /* calibration arrays are stock DEFAULTS (offset 990000, gain 1000): flash record 0x2B1000 not read -> uncalibrated */
 #define APP_GAP_SIGGEN      0x08u   /* regs 0x10/0x11, reg6 bit1/2: provisional signal-source interpretation (I); not written */
+#define APP_GAP_CALVER      0x20u   /* R13: calibration record loaded from flash passed only the single stock range check (word 0x80 in 500..1500); no checksum exists: plausible, NOT verified */
 #define APP_GAP_ROLL        0x10u   /* roll state machine (s[0xED]==1, stock state 3) reconstructed and verified, but the roll sample readout path is not: no roll data is published */
+/* R13: READ-ONLY persistent data (stock load order: calibration 0x8001AEE8 then settings 0x8001ADDC/0x80012EBC). rd = nor_ro_read-compatible reader (NULL -> gated).
+ * Read failure (either record) -> app stays NO_CONFIG (gated, explicit error, nvm_err). Settings marker != 99 -> stock default constants AND stock default calibration
+ * (stock does exactly this, then WRITES the defaults back to flash: that write is NOT performed here). Nothing is ever written to flash. */
+enum app_nvm_set { APP_NVM_UNREAD = 0, APP_NVM_FLASH, APP_NVM_DEFAULT_MARKER, APP_NVM_READ_ERROR };
+int  app_load_persistent(struct app *a, int (*rd)(uint32_t addr, uint8_t *buf, uint32_t len), uint32_t clk_w);
 int  app_set_hw(struct app *a, const struct fe_pd *pd, uint32_t (*now)(void));
 int  app_frontend_apply(struct app *a);                         /* fe_init (once) + reg 0x1A + CH-A (+ CH-B when s[2]==1), as stock 0x8000F9B0/0x80008BA0/0x800095FC */
 int  app_set_mode(struct app *a, unsigned mode);                /* s[0]: 0 STOP, 1 RUN, 2 SINGLE; restarts acquisition like a settings change */
