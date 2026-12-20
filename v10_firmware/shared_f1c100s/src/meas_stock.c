@@ -1,4 +1,3 @@
-#include <string.h>
 #include "meas_stock.h"
 static int64_t sdiv(int64_t a, int64_t b) { return b == 0 ? 0 : a / b; }               /* stock 0x800005D0: signed 64-bit divide, 0 for a zero divisor */
 static int32_t d25(int32_t x) { int32_t h = (int32_t)(((int64_t)0x51EB851F * x) >> 32); return (h >> 3) - (h >> 31); }
@@ -33,11 +32,11 @@ static int64_t isqrt_scaled(uint32_t y, unsigned mul)                           
     if (mul != 1) r.d *= (double)mul;
     return (int64_t)r.d;
 }
-void meas_stock_volts(const uint8_t *buf, uint8_t smax, uint8_t smin, int32_t vdiv, int64_t pos, uint16_t gain, struct meas_stock_out *o)
+void meas_stock_volts_n(const uint8_t *buf, uint32_t n, uint8_t smax, uint8_t smin, int32_t vdiv, int64_t pos, uint16_t gain, struct meas_stock_out *o)
 {
     int32_t lr = d25(vdiv), sum = 0, mx = -128, mn = 128; uint64_t sq = 0;
     int64_t q4 = sdiv((int64_t)-vdiv - 0, 1);
-    for (unsigned i = 0; i < MEAS_STOCK_N; i++) {
+    for (uint32_t i = 0; i < n; i++) {
         int32_t v = (int32_t)buf[i] - 128; int64_t d;
         sum += v; d = (int64_t)(int32_t)((uint32_t)lr * (uint32_t)v) - pos;
         sq += (uint64_t)d * (uint64_t)d;
@@ -47,8 +46,8 @@ void meas_stock_volts(const uint8_t *buf, uint8_t smax, uint8_t smin, int32_t vd
     o->raw_max = (int16_t)mx; o->raw_min = (int16_t)mn;
     { int64_t a = (int64_t)(int32_t)((uint32_t)lr * (uint32_t)((int32_t)smax - 128)) - pos, b = (int64_t)(int32_t)((uint32_t)lr * (uint32_t)((int32_t)smin - 128)) - pos;
       o->max = sdiv((int64_t)((uint64_t)a * gain), 1010); o->min = sdiv((int64_t)((uint64_t)b * gain), 1010); o->pp = o->max - o->min; }
-    { int64_t t = sdiv((int64_t)lr * (int64_t)sum, MEAS_STOCK_N) - pos; o->avg = sdiv((int64_t)((uint64_t)t * gain), 970); }
-    { int64_t x = sdiv((int64_t)sq, MEAS_STOCK_N);
+    { int64_t t = sdiv((int64_t)lr * (int64_t)sum, n) - pos; o->avg = sdiv((int64_t)((uint64_t)t * gain), 970); }
+    { int64_t x = sdiv((int64_t)sq, n);
       if (x <= 2000000000LL) o->rms = isqrt_scaled((uint32_t)x, 1);
       else { int64_t x2 = sdiv(x, 10000); if (x2 <= 2000000000LL) o->rms = isqrt_scaled((uint32_t)x2, 100);
              else { int64_t x3 = sdiv(x, 1000000); if (x3 <= 2000000000LL) o->rms = isqrt_scaled((uint32_t)x3, 1000); else o->rms = isqrt_scaled((uint32_t)sdiv(x, 100000000), 10000); } } }
@@ -96,7 +95,7 @@ void meas_stock_freq(const uint8_t *buf, uint32_t n, int16_t rmax, int16_t rmin,
     int32_t mx = rmax, mn = rmin, mid = mx + mn, d = mx - mn; mid = (mid + (int32_t)((uint32_t)mid >> 31)) >> 1;
     int32_t sh = (s1 == 4) ? 2 : 3, bias = (int32_t)((uint32_t)(d >> 31) >> (32 - sh)), q = (d + bias) >> sh;
     int32_t hi = (int16_t)(mid + q), lo = (int16_t)(mid - q);
-    memset(o, 0, sizeof *o);
+    o->t_hi = o->t_lo = o->period = o->freq = 0; o->duty_hi = o->duty_lo = o->pairs = 0;
     if (n) do {
         int32_t v = (int32_t)buf[i] - 128; i = (i + 1) & 0xFFFF;
         if (st == 0) { if (v > hi) { lvl = 1; st = 1; } else if (v < lo) { lvl = 0; st = 1; } }
@@ -121,3 +120,6 @@ void meas_stock_freq(const uint8_t *buf, uint32_t n, int16_t rmax, int16_t rmin,
     o->freq = sdiv(1000000000000000000LL, o->period);
     o->pairs = (uint16_t)pairs;
 }
+
+void meas_stock_volts(const uint8_t *buf, uint8_t smax, uint8_t smin, int32_t vdiv, int64_t pos, uint16_t gain, struct meas_stock_out *o)
+{ meas_stock_volts_n(buf, MEAS_STOCK_N, smax, smin, vdiv, pos, gain, o); }

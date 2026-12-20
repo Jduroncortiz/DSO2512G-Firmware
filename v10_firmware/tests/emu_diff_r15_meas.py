@@ -35,7 +35,7 @@ def mkbuf(n):
 out = []
 for v in range(900):
     chan = rnd.choice([0, 1]); vdiv = rnd.choice(VT + [rnd.randrange(500, 10000000)])
-    n = 300
+    n = rnd.choice([300, 300, rnd.randrange(1, 3001), rnd.randrange(1, 40), 3000, 0])
     buf = mkbuf(n)
     if rnd.random() < 0.6 and n: smax, smin = max(buf), min(buf)
     else: smax, smin = rnd.randrange(256), rnd.randrange(256)

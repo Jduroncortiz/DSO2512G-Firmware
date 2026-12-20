@@ -102,11 +102,18 @@ int app_view_draw(const struct app *a, const struct lcd_backend *b)
     o = cat(o, "  CAL "); o = cat(o, a->nvm_cal_state == NVM_CAL_RECORD_UNVERIFIED ? "REC UNVERIFIED" : a->nvm_cal_state == NVM_CAL_READ_ERROR ? "READ ERR" : "STOCK DEFAULT"); *o = 0;
     if ((r = gfx_text(b, 4, PY + PH + 23, m, 1, 0xFD20, 0x0000)) < 0) return r;
     if (a->st.valid) { o = m; o = cat(o, "RAW MIN "); o = s32s(o, a->st.vmin); o = cat(o, " MAX "); o = s32s(o, a->st.vmax); o = cat(o, " SUM "); o = s32s(o, a->st.sum); o = cat(o, " PP "); o = u32s(o, (uint32_t)(a->st.vmax - a->st.vmin));
-        if (!a->td_err) { o = cat(o, " T "); o = u32s(o, a->td.period_q8 >> 8); o = cat(o, "."); o = u32s(o, ((a->td.period_q8 & 255u) * 10u) >> 8); o = cat(o, "SMP D "); o = u32s(o, a->td.duty_x10 / 10u); o = cat(o, "%"); }
+        if (a->sm[0].tim && a->sm[0].fq.freq > 0 && a->sm_epoch == a->set_epoch) { uint64_t f = (uint64_t)a->sm[0].fq.freq / 1000000u; o = cat(o, " F "); o = u32s(o, (uint32_t)f); o = cat(o, "HZ~ D "); o = u32s(o, a->sm[0].fq.duty_hi / 10u); o = cat(o, "%"); }   /* stock 0x800066C8 form; G14 geometry inferred -> NOMINAL (~) */
+        else if (!a->td_err) { o = cat(o, " T "); o = u32s(o, a->td.period_q8 >> 8); o = cat(o, "."); o = u32s(o, ((a->td.period_q8 & 255u) * 10u) >> 8); o = cat(o, "SMP D "); o = u32s(o, a->td.duty_x10 / 10u); o = cat(o, "%"); }
         *o = 0;
         if ((r = lcd_fill_rect(b, 0, PY + PH + 31, LCD_W, 9, 0x0000))) return r;
         if ((r = gfx_text(b, 4, PY + PH + 32, m, 1, 0x07E0, 0x0000)) < 0) return r; }
-    if (a->st.valid && a->st.n && a->wf_epoch == a->set_epoch && a->nom.valid) {
+    if (a->sm[0].valid && a->sm_epoch == a->set_epoch && a->wf_epoch == a->set_epoch) {
+        const struct meas_stock_out *v = &a->sm[0].v; const struct meas_stock_tb *t = &a->sm[0].tb; char *q = m;
+        q = cat(q, "STK PP "); q = volt_txt(q, v->pp); q = cat(q, " AVG "); q = volt_txt(q, v->avg < 0 ? -v->avg : v->avg); q = cat(q, " RMS "); q = volt_txt(q, v->rms);
+        q = cat(q, " TOP "); q = volt_txt(q, t->top < 0 ? -t->top : t->top); q = cat(q, " BAS "); q = volt_txt(q, t->base < 0 ? -t->base : t->base); *q = 0;
+        if ((r = lcd_fill_rect(b, 0, PY + PH + 40, LCD_W, 9, 0x0000))) return r;
+        if ((r = gfx_text(b, 4, PY + PH + 41, m, 1, 0x07E0, 0x0000)) < 0) return r;
+    } else if (a->st.valid && a->st.n && a->wf_epoch == a->set_epoch && a->nom.valid) {
         char *q = m; q = cat(q, "NOM PP "); q = volt_txt(q, a->nom.pp_uv); q = cat(q, " AVG "); q = volt_txt(q, a->nom.avg_uv < 0 ? -a->nom.avg_uv : a->nom.avg_uv); q = cat(q, " RMS "); q = volt_txt(q, a->nom.rms_uv); q = cat(q, " AC "); q = volt_txt(q, a->nom.acrms_uv); *q = 0;
         if ((r = lcd_fill_rect(b, 0, PY + PH + 40, LCD_W, 9, 0x0000))) return r;
         if ((r = gfx_text(b, 4, PY + PH + 41, m, 1, 0x07E0, 0x0000)) < 0) return r;

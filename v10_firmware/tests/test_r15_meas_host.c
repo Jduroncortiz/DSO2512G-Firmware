@@ -17,7 +17,7 @@ int main(int argc, char **argv)
             struct meas_stock_out m;
             if (sscanf(line, "ME %d %d %d %d %d %lld %lld %d %d %6000s %259s %69s %259s", &chan, &smax, &smin, &s0, &vdiv, &pr, &ps, &gain, &n, hb, ho, hg, hi) != 13) continue;
             hx(hb, buf, n); hx(ho, o, 0x68); hx(hg, g, 32); hx(hi, init, 0x68);
-            meas_stock_volts(buf, (uint8_t)smax, (uint8_t)smin, vdiv, s0 ? pr : ps, (uint16_t)gain, &m);
+            meas_stock_volts_n(buf, (uint32_t)n, (uint8_t)smax, (uint8_t)smin, vdiv, s0 ? pr : ps, (uint16_t)gain, &m);
             const struct { const char *n; int64_t a, b; } c[] = { { "pp", m.pp, rd64(o) }, { "max", m.max, rd64(o + 0x20) }, { "min", m.min, rd64(o + 0x28) }, { "avg", m.avg, rd64(o + 0x30) }, { "rms", m.rms, rd64(o + 0x38) } };
             for (int i = 0; i < 5; i++) { checks++; if (c[i].a != c[i].b) { fail++; if (fail < 8) printf("v%d %s ch%d vdiv %d smax %d smin %d s0 %d gain %d: native %lld stock %lld\n", nv, c[i].n, chan, vdiv, smax, smin, s0, gain, (long long)c[i].a, (long long)c[i].b); } }
             { int16_t a, b; memcpy(&a, g + (chan ? 10 : 6), 2); memcpy(&b, g + (chan ? 12 : 8), 2); checks += 2; if (a != m.raw_max || b != m.raw_min) { fail++; if (fail < 8) printf("v%d raw minmax\n", nv); } }

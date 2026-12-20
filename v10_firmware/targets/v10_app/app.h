@@ -15,6 +15,10 @@
 #include "wf.h"
 #include "keypad.h"
 #include "meas_time.h"
+#include "meas_stock.h"
+/* R15: stock measurement engines (0x80006AD4 / 0x800061AC / 0x800066C8) run on the captured sample buffer. valid: voltage engines ran (NOMINAL, calibration gain applied per stock, not physically validated);
+ * tim: time results also computed (needs window geometry: G14 = 25000*n/window is INFERENCE, see R15 report). Stale after any settings change (compare wf_epoch). */
+struct app_stock_meas { uint8_t valid, tim; struct meas_stock_out v; struct meas_stock_tb tb; struct meas_stock_fq fq; };
 enum app_phase { APP_BOOT = 0, APP_NO_CONFIG, APP_RUN, APP_FAULT };
 #define APP_BUF 3000u
 struct app_raw_stats { int32_t vmin, vmax, sum; uint32_t n; uint8_t valid; uint64_t sumsq; };   /* raw offset-binary codes minus 128 (CH-A buffer); no volts (calibration U). sumsq = sum (code-128)^2 (scale 1, offset 0: NATIVE, not the stock scaled accumulation) */
@@ -26,6 +30,7 @@ struct app {
     int last_err;
     uint32_t frames, faults;
     struct app_raw_stats st;
+    struct app_stock_meas sm[2]; uint32_t sm_epoch;
     struct meas_nom nom; struct meas_td td; int td_err;   /* R14: NOMINAL (stock default scale, unvalidated) voltages and independent period/duty of the CH-A capture */
     uint8_t img[ACQ_SET_IMG];       /* settings image (R10): flash blob when valid, else stock default constants */
     struct acq_settings set;

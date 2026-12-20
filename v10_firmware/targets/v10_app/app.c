@@ -57,6 +57,23 @@ int app_load_persistent(struct app *a, int (*rd)(uint32_t, uint8_t *, uint32_t),
     if (a->nvm_cal_state == NVM_CAL_RECORD_UNVERIFIED) { for (unsigned i = 0; i < FE_CAL_SIZE; i++) a->cal[i] = cal[i]; a->fe_gaps = (a->fe_gaps & ~APP_GAP_CALIB) | APP_GAP_CALVER; }
     return r;
 }
+static uint64_t rd64i(const uint8_t *p) { return (uint64_t)((uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24) | (uint64_t)((uint32_t)p[4] | (uint32_t)p[5] << 8 | (uint32_t)p[6] << 16 | (uint32_t)p[7] << 24) << 32; }
+static void stock_meas(struct app *a)
+{
+    for (unsigned ch = 0; ch < 2; ch++) {
+        struct app_stock_meas *m = &a->sm[ch]; uint32_t n = 0; const uint8_t *d = acq_session_samples(&a->ses, ch, &n); const struct wf_rec *r = ch ? &a->wfb : &a->wfa;
+        const unsigned vo = ch ? 0x90 : 0x4C, po = ch ? (a->img[0] ? 0x98 : 0xC0) : (a->img[0] ? 0x58 : 0x80), go = ch ? 0xBC : 0x7C;
+        m->valid = m->tim = 0;
+        if (!d || !n || n > APP_BUF || !a->wf_valid) continue;
+        { int32_t vd = (int32_t)(uint32_t)rd64i(a->img + vo); int64_t pos = (int64_t)rd64i(a->img + po); uint16_t g = (uint16_t)(a->img[go] | a->img[go + 1] << 8);
+          meas_stock_volts_n(d, n, r->stat_max, r->stat_min, vd, pos, g, &m->v);
+          meas_stock_topbase(d, n, m->v.raw_max, m->v.raw_min, r->stat_max, r->stat_min, vd, pos, g, &m->tb);
+          { uint32_t win = (uint32_t)a->ses.cfg.win_last - (uint32_t)a->ses.cfg.win_first + 1u;
+            if (a->ses.cfg.win_last >= a->ses.cfg.win_first && win) { uint32_t g14 = 25000u * n / win; meas_stock_freq(d, n, m->v.raw_max, m->v.raw_min, r->stat_max, r->stat_min, a->img[1], a->img[0x14], rd64i(a->img + 0x18), g14, &m->fq); m->tim = 1; } } }
+        m->valid = 1;
+    }
+    a->sm_epoch = a->set_epoch;
+}
 static void stats(struct app *a)
 {
     uint32_t n; const uint8_t *d = acq_session_samples(&a->ses, 0, &n);
@@ -128,7 +145,7 @@ static int step_trig(struct app *a)
     if (ev & ACQ_EV_TRIGGERED) {                                                 /* completion reported by the FPGA: read samples, publish only if every transfer succeeded */
         a->wf_valid = 0; r = acq_session_capture(&a->ses);
         if (r) { a->last_err = r; a->faults++; a->st.valid = 0; a->wf_valid = 0; if (a->ses.state == ACQ_FAULT) a->phase = APP_FAULT; return r; }
-        a->frames++; stats(a); (void)build_waveform(a, 0); if (a->phase == APP_FAULT) return a->last_err;
+        a->frames++; stats(a); (void)build_waveform(a, 0); if (a->phase == APP_FAULT) return a->last_err; stock_meas(a);
     }
     return FPGA_OK;
 }

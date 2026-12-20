@@ -18,6 +18,8 @@ struct meas_stock_out {                  /* 64-bit fields of the stock result st
 void meas_stock_volts(const uint8_t *buf, uint8_t stat_max, uint8_t stat_min, int32_t vdiv_uv, int64_t pos_uv, uint16_t gain, struct meas_stock_out *o);
 /* correctly rounded double square root of a 32-bit integer (stock 0x8001CC54 is fdlibm sqrt), as raw IEEE bits; exposed for the equivalence test */
 uint64_t meas_sqrt_bits(uint32_t y);
+/* general form: the stock engine loops n samples (caller frame [sp+0x508] at 0x80006AD4) and divides sum and sum-of-squares by n (not a constant 300; R15 correction) */
+void meas_stock_volts_n(const uint8_t *buf, uint32_t n, uint8_t stat_max, uint8_t stat_min, int32_t vdiv_uv, int64_t pos_uv, uint16_t gain, struct meas_stock_out *o);
 
 /* Stock 0x800061AC: TOP/BASE (histogram) levels. raw_max/raw_min: stock globals 0x8009E350+0xA/+0xC (B) or +6/+8 (A) (only the low byte is used, +0x80);
  * n = sample count (caller frame [sp+0x4B0]); results are the 64-bit fields at out+8 (top-base), +0x10 (top), +0x18 (base), micro-volts NOMINAL. */
