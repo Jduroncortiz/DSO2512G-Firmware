@@ -24,7 +24,9 @@ int app_view_draw(const struct app *a, const struct lcd_backend *b)
 {
     static const char *const ph[] = { "BOOT", "NO CONFIG", "RUN", "FAULT" };
     char m[48], *o = m; int r;
-    o = cat(o, ph[a->phase]); o = cat(o, " F"); o = u32s(o, a->frames); o = cat(o, " E"); o = s32s(o, a->last_err); *o = 0;
+    o = cat(o, ph[a->phase]);
+    if (a->phase == APP_RUN && a->use_trig) o = cat(o, !a->fe_ready ? " GATED" : a->img[0] == 2 ? " SGL" : a->img[0] == 1 ? " RUN" : " STOP");
+    o = cat(o, " F"); o = u32s(o, a->frames); o = cat(o, " E"); o = s32s(o, a->last_err); *o = 0;
     if ((r = lcd_fill_rect(b, 0, 0, LCD_W, 22, 0x0000))) return r;
     if ((r = gfx_text(b, 4, 4, m, 2, a->phase == APP_FAULT ? 0xF800 : 0xFFFF, 0x0000)) < 0) return r;
     if (a->cfg_reason == 0 && a->phase != APP_BOOT && a->set.rate_d) { char t[40]; *scale_txt(t, a) = 0; if ((r = gfx_text(b, 150, 4, t, 2, 0x07FF, 0x0000)) < 0) return r; }

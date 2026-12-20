@@ -16,7 +16,7 @@ int app_set_config(struct app *a, const struct acq_cfg *c, int64_t d0)
 {
     if (!a || a->phase == APP_BOOT || a->phase == APP_FAULT) return FPGA_ERR_STATE;
     int r = acq_session_set_cfg(&a->ses, c, d0);
-    a->phase = r ? APP_NO_CONFIG : APP_RUN; a->cfg_applied = 1;   /* R9 path: caller owns hardware configuration, no apply_config here */
+    a->phase = r ? APP_NO_CONFIG : APP_RUN; a->cfg_applied = 1; a->use_trig = 0;   /* R9 path: caller owns hardware configuration, no apply_config here */
     return r;
 }
 int app_load_settings(struct app *a, const uint8_t *blob, uint32_t clk_w)
@@ -27,6 +27,7 @@ int app_load_settings(struct app *a, const uint8_t *blob, uint32_t clk_w)
     a->ram.clk = clk_w; a->ram.w8 = 0x10000u; a->ram.w12 = 60000u; a->ram.w16 = 20000u; a->ram.w20 = 13u;   /* stock initial RAM words (decompressed RW image) */
     a->img_from_flash = blob ? (uint8_t)acq_settings_load(a->img, blob) : 0;
     if (!a->img_from_flash) acq_settings_defaults(a->img);
+    fe_cal_defaults(a->cal); a->fe_ready = 0; a->fe_err = 0; a->fe_gaps = APP_GAP_WORD_BITS | APP_GAP_SETTLE | APP_GAP_CALIB | APP_GAP_SIGGEN | APP_GAP_ROLL; acq_trig_init(&a->trig); a->use_trig = 1;
     a->clk_w = clk_w; a->cfg_applied = 0; a->phase = APP_NO_CONFIG; a->ses.state = ACQ_NO_CONFIG;
     if ((r = acq_settings_refresh(a->img, &a->ram, &a->notes))) { a->cfg_reason = r; return r; }
     acq_settings_view(a->img, &a->set); a->set.cfg.trig_wrap = a->ram.w8; a->set.rate_from_image = 0;
@@ -44,8 +45,42 @@ static void stats(struct app *a)
     for (uint32_t i = 0; i < n; i++) { int32_t v = (int32_t)d[i] - 128; sum += v; if (v > mx) mx = v; if (v < mn) mn = v; }   /* same accumulators as meas_accumulate (S loop) */
     a->st.vmin = mn; a->st.vmax = mx; a->st.sum = sum; a->st.n = n; a->st.valid = 1;
 }
+int app_set_hw(struct app *a, const struct fe_pd *pd, uint32_t (*now)(void)) { if (!a || !pd || !now) return FPGA_ERR_RANGE; a->pd = pd; a->now = now; return FPGA_OK; }
+int app_frontend_apply(struct app *a)
+{
+    uint32_t v; int r;
+    if (!a || a->phase != APP_RUN || !a->pd || !a->ses.ops) return APP_ERR_GATED;
+    if (!a->fe_inited) { if ((r = fe_init(&a->fe, a->pd))) return a->fe_err = r; a->fe_inited = 1; }
+    if ((r = fe_reg1a_value(a->img, a->cal, &v)) || (r = a->ses.ops->reg_write(0x1A, v))) return a->fe_err = r;
+    if ((r = fe_apply(&a->fe, a->pd, a->ses.ops, a->img, a->cal, 0))) return a->fe_err = r;
+    if (a->img[2] == 1 && (r = fe_apply(&a->fe, a->pd, a->ses.ops, a->img, a->cal, 1))) return a->fe_err = r;
+    a->fe_ready = 1; a->fe_err = 0;
+    return FPGA_OK;
+}
+int app_set_mode(struct app *a, unsigned mode)
+{
+    if (!a || a->phase != APP_RUN || !a->use_trig || mode > 2) return FPGA_ERR_STATE;
+    a->img[0] = (uint8_t)mode; a->img[0xE8] = 1; a->set.cfg.mode = (uint8_t)mode;
+    return FPGA_OK;
+}
+static int step_trig(struct app *a)
+{
+    unsigned ev = 0; int r;
+    if (!a->fe_ready && (r = app_frontend_apply(a))) return r;                  /* gate: no capture control before the front end is applied */
+    if (!a->now) return APP_ERR_GATED;
+    r = acq_trig_tick(&a->trig, a->img, &a->set, a->clk_w, a->ses.ops, &a->ses.sh, a->now(), &ev);
+    if (r) { a->last_err = r; a->st.valid = 0; if (r != ACQ_TRIG_ERR_ROLL) { a->faults++; a->phase = APP_FAULT; } return r; }
+    a->last_ev = ev; a->ses.cfg.ring_head = a->set.cfg.ring_head; a->ses.cfg.mode = a->set.cfg.mode;
+    if (ev & ACQ_EV_TRIGGERED) {                                                 /* completion reported by the FPGA: read samples, publish only if every transfer succeeded */
+        r = acq_session_capture(&a->ses);
+        if (r) { a->last_err = r; a->faults++; a->st.valid = 0; if (a->ses.state == ACQ_FAULT) a->phase = APP_FAULT; return r; }
+        a->frames++; stats(a);
+    }
+    return FPGA_OK;
+}
 int app_step(struct app *a)
 {
+    if (a->phase == APP_RUN && a->use_trig) return step_trig(a);
     if (a->phase != APP_RUN) return a->phase == APP_FAULT ? a->last_err : FPGA_OK;
     int r;
     if (!a->cfg_applied) {                       /* one-time stock apply_config sequence (0x8000F900) before the first capture */

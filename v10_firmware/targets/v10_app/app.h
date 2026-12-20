@@ -9,6 +9,8 @@
 #include "meas_acc.h"
 #include "acq_settings.h"
 #include "acq_derive.h"
+#include "acq_trig.h"
+#include "frontend.h"
 enum app_phase { APP_BOOT = 0, APP_NO_CONFIG, APP_RUN, APP_FAULT };
 #define APP_BUF 3000u
 struct app_raw_stats { int32_t vmin, vmax, sum; uint32_t n; uint8_t valid; };   /* raw offset-binary codes minus 128; no volts (calibration U) */
@@ -26,6 +28,12 @@ struct app {
     struct acq_derive_ram ram;      /* stock RAM words 0x8009E2FC..0x8009E30C used by the derivation */
     struct acq_derive_notes notes;
     uint8_t img_from_flash, cfg_applied;
+    uint8_t use_trig;               /* R12: settings loaded natively -> capture driven by the reconstructed trigger state machine (R9 caller-owned path: 0) */
+    struct acq_trig trig;
+    struct fe_state fe; uint8_t cal[FE_CAL_SIZE];   /* front-end shadow + calibration arrays (stock DEFAULTS only: flash calibration is not read) */
+    const struct fe_pd *pd; uint32_t (*now)(void);  /* board hooks (PD data port, 3 MHz down counter); NULL -> acquisition stays gated */
+    uint8_t fe_ready, fe_inited; uint32_t fe_gaps; int fe_err;
+    uint32_t last_ev;
     int cfg_reason;                 /* why the app is still in NO_CONFIG: 0 none, else acq_session/acq_timebase error */
     uint8_t bufA[APP_BUF], bufB[APP_BUF];
 };
@@ -37,6 +45,17 @@ int  app_set_config(struct app *a, const struct acq_cfg *c, int64_t scale_d0);
  * The blob comes from a READ-ONLY flash read of 345 bytes at ACQ_SET_FLASH performed by the caller (no native flash driver yet). With stock defaults the
  * derived configuration is valid (cfg_reason==0) and the app enters RUN; a zero divisor or out-of-range index in the settings leaves it in NO_CONFIG. */
 int  app_load_settings(struct app *a, const uint8_t *blob, uint32_t clk_w);
+/* R12 readiness gate: the capture state machine does not start until the front end (shift chain, offset DACs, reg 0x1A) has been applied from the derived
+ * settings with the stock-verified sequence. Elements not reconstructed are listed in fe_gaps; they are NOT replaced by assumptions. */
+#define APP_ERR_GATED (-60)
+#define APP_GAP_WORD_BITS   0x01u   /* shift-word bits 0-7,13-15,22,23 never driven (stock clears 13 and 22 at init; the rest belongs to panel/key scan 0x80012698, U) */
+#define APP_GAP_SETTLE      0x02u   /* stock settle/scan state machine 0x80012760 and its timers (0x801828F8/0x80182904) not reconstructed */
+#define APP_GAP_CALIB       0x04u   /* calibration arrays are stock DEFAULTS (offset 990000, gain 1000): flash record 0x2B1000 not read -> uncalibrated */
+#define APP_GAP_SIGGEN      0x08u   /* regs 0x10/0x11, reg6 bit1/2: provisional signal-source interpretation (I); not written */
+#define APP_GAP_ROLL        0x10u   /* long-timebase roll state (s[0xED]==1) not reconstructed: refused with ACQ_TRIG_ERR_ROLL */
+int  app_set_hw(struct app *a, const struct fe_pd *pd, uint32_t (*now)(void));
+int  app_frontend_apply(struct app *a);                         /* fe_init (once) + reg 0x1A + CH-A (+ CH-B when s[2]==1), as stock 0x8000F9B0/0x80008BA0/0x800095FC */
+int  app_set_mode(struct app *a, unsigned mode);                /* s[0]: 0 STOP, 1 RUN, 2 SINGLE; restarts acquisition like a settings change */
 int  app_step(struct app *a);                                  /* one bounded scheduler tick: capture when RUN, no-op in NO_CONFIG/FAULT */
 int  app_clear_fault(struct app *a);
 #endif
