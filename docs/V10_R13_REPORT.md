@@ -57,3 +57,6 @@ Suites run after the final change (all 0 failures): `hosttest`, `-r5`, `-r9` (92
 - `lcd_bringup.bin` `00fbd7c28235eca747ee7d5a31c5c06ab5aced7a5c5bf98755ab753790f58cdb` (unchanged)
 - `g3_ext_full.bin` `09262f5b4596deef39828116142973cd61d9f85332804d2c9095fcf0b61a5efc` (unchanged)
 - stock body (input only) `34ea72acf71454fb8a9170666cfd148e84dbccf53305fc79a118c25b59f6be9a`
+
+## Erratum (R14)
+Section 5 and the function map state that `0x80006AD8` is unreferenced. This was wrong: the function begins at `0x80006AD4` (`push {r0-r3}` before the push at `0x80006AD8`) and is called at `0x80017710`, `0x800177F8`, `0x80017908`, `0x80017A18`. See `docs/V10_R14_REPORT.md`, section 2.

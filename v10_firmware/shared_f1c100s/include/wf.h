@@ -10,7 +10,7 @@
 #define V10_WF_H
 #include <stdint.h>
 #define WF_COLS 300u
-enum { WF_OK = 0, WF_ERR_RANGE = -80, WF_ERR_SPAN = -81, WF_ERR_FLOAT = -82 };
+enum { WF_OK = 0, WF_ERR_RANGE = -80, WF_ERR_SPAN = -81, WF_ERR_FLOAT = -82, WF_ERR_ROLLSRC = -83 /* R14: roll step while stock source selection needs the ring-buffer fetch 0x8001331C, not implemented natively */ };
 struct wf_win {
     uint16_t first, last;       /* s[0xE0], s[0xE2] */
     uint32_t fm_bits;           /* s[0xE4] IEEE-754 single: samples per display column */

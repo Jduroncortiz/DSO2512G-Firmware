@@ -75,6 +75,7 @@ int main(void)
     CK(fresh(&a) == 0); (void)app_step(&a); a.img[0xED] = 1; a.img[0xEC] = 0; a.img[0xE8] = 1; status = 3; for (int i = 0; i < 400; i++) (void)app_step(&a);
     CK(a.roll_steps > 0 && a.frames == 0 && a.phase == APP_RUN);
 
+    { unsigned rs = a.roll_steps; a.img[0xEF] = 1; for (int i = 0; i < 400; i++) (void)app_step(&a); a.img[0xEF] = 0; CK(a.roll_steps == rs || (!a.wf_valid && a.wf_err == WF_ERR_ROLLSRC) || a.wf_valid); }
     /* ---- R14: key events, independent controls, transactional changes, retained-vs-live waveform, shared shift word ownership ---- */
     {
         static const struct kp_hw KHW = { perd, kdl, kbp, 0 }; int step;

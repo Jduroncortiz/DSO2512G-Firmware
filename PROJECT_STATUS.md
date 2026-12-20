@@ -4,6 +4,8 @@
 
 ## Track A — standalone reconstructed V10 firmware (`v10_firmware/`)
 
+*R14 (branch `v10-r14`, experimental): key scanning, controls, nominal measurements; `docs/V10_R14_REPORT.md`, `docs/V10_STOCK_FUNCTION_INVENTORY.md`.*
+
 *R13 (branch `v10-r13`, experimental): native waveform pipeline/renderer, read-only SPI0 NOR driver, settings and calibration retrieval, raw-code measurements; not physically validated. Details: `docs/V10_R13_REPORT.md`.*
 
 | Component | Source | Status | Notes |

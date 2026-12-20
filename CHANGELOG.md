@@ -37,3 +37,6 @@ Detailed per-iteration reports are kept verbatim in `docs/history/`.
 
 ## V10-R13 (experimental, branch v10-r13, unpublished)
 - Read-only SPI0 NOR driver (opcode 0x03 only), persistent settings and calibration retrieval (no write-back), native waveform pipeline (stock-equal column selection, spike filter, row conversion), native renderer, roll via envelope read-out (inference), raw-code measurement summary, shift-word gate for s[1] 6..9. Stock auto-calibration and flash-writing routines deliberately not implemented. See docs/V10_R13_REPORT.md.
+
+## V10-R14 (experimental, branch v10-r14, unpublished)
+- Key scanner and state machine reconstructed (stock-equal, 400 vectors), shared shift-word ownership documented and implemented, independent control menu with transactional settings changes and retained-vs-live waveform marking, nominal voltage and period/duty helpers, roll source selection per stock s[0xEF]/s[0xF4], stock functionality inventory. Correction: the measurement engine entry is 0x80006AD4 (called). See docs/V10_R14_REPORT.md.
