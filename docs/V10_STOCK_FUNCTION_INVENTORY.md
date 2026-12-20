@@ -29,3 +29,20 @@ Evidence only: string labels and code found in the 648,160-byte stock body. "Nat
 | Menu (six pages) | `0x80005588` + page handlers `0x80017E40`, `0x800188D8/0x800189AC`, `0x80019304`, `0x8001800C`, `0x80017CB4`, `0x80018B34` | navigation reconstructed; page contents not | independent 9-item menu | H (native logic) | page decoding |
 
 Completeness note: of ~20 stock function groups, key scanning, acquisition control, timebase/range, front-end and read-only persistence are reconstructed natively; the rest are documented as above.
+
+
+## R15 update (branch `v10-r15`)
+
+Evidence tags: S stock, R reconstructed, H host-tested / Unicorn-equal, I inference. Nothing is physically validated.
+
+| Group | Stock evidence | State (R15) |
+|---|---|---|
+| Main scope keys `0x80013520` | keys 0xF run/stop, 3 SINGLE (s[0]=2; needs s[1]==1, s[0xED]==0), 9 (toggles s[0x130], meaning unresolved), 5 channel select, long 5 (0x85) CH-B toggle | reconstructed + native (`ctl_main_key`), Unicorn-equal, 500 vectors |
+| Trigger fields | s[0x40] source (0 CH1/1 CH2), s[0x41] sweep (1 normal/0 Auto), s[0x42] slope (0 Rise/1 Fall; this is the FPGA polarity bit R11 named `trig_en`), s[0x43] level mode (1 Manual/0 Auto); level code s[0x48] follows the source channel position | native toggles (src gated to s[2]==1); no separate level key exists in stock |
+| Range / timebase / position keys | `0x80013A48`, `0x80014280`, `0x80013BA0`, limit `0x80010534` | transcribed natively; app test (not differential) |
+| Horizontal position | no stock key writes s[0x20] (only resets) | INDEPENDENT native item (0.1 div steps, bound +-6000*tb ps) |
+| Quick toggles `0x8001C48C` | couplings 0x4A/0x4F, probe 0x42/0x43, trigger 0x45/0xCE/0x4E/0x47, 0x49 auto setup | couplings and trigger toggles native; probe, AUTO setup (`0x80008430`), zoom (`0x8002239C`) NOT implemented |
+| Measurement engines | `0x80006AD4` voltage stats, `0x800061AC` TOP/BASE, `0x800066C8` edge/period/frequency/duty; callers `0x80017710`, `0x800177F8`, `0x80017908`, `0x80017A18` etc. | reconstructed, Unicorn-equal (2100 vectors), linked into the app |
+| Calibration | engine multiplies by per-mille gain s[0x7C]/s[0xBC] and divides by fixed 1010/970 | corrects R14: gain IS applied post-ADC in stock measurements |
+| Sample timing | fetch `0x8000F7DC`: reg 0x16 = decimation-1; G14 = 25000*n/window (`0x80017634..`) = samples per division x 1000; T = runs*1e6*tb/(pairs*G14) ps | stock does derive time from fetch geometry (25 samples/div nominal), not from display columns; window geometry in the native app is INFERENCE |
+| Roll ring fetch `0x8001331C`/`0x8001C42C` | not traced | unchanged: explicit `WF_ERR_ROLLSRC` |

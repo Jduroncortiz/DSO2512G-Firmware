@@ -40,3 +40,8 @@ Detailed per-iteration reports are kept verbatim in `docs/history/`.
 
 ## V10-R14 (experimental, branch v10-r14, unpublished)
 - Key scanner and state machine reconstructed (stock-equal, 400 vectors), shared shift-word ownership documented and implemented, independent control menu with transactional settings changes and retained-vs-live waveform marking, nominal voltage and period/duty helpers, roll source selection per stock s[0xEF]/s[0xF4], stock functionality inventory. Correction: the measurement engine entry is 0x80006AD4 (called). See docs/V10_R14_REPORT.md.
+
+## V10-R15 (branch `v10-r15`, unreleased, private)
+* Stock main-key handler, trigger field identification, native SINGLE / trigger source, sweep, slope, level mode / horizontal position controls.
+* Stock measurement engines `0x80006AD4`, `0x800061AC`, `0x800066C8` reconstructed (`meas_stock`), Unicorn-equivalent; linked into the app panel. Corrects R13/R14: engine is referenced; calibration gain is applied post-ADC in measurements.
+* Not hardware validated. See `docs/V10_R15_REPORT.md`.
