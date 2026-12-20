@@ -13,12 +13,12 @@ static unsigned hex(const char *p, uint8_t *o, unsigned n) { for (unsigned i = 0
 int main(int argc, char **argv)
 {
     FILE *f = fopen(argc > 1 ? argv[1] : "tests/vectors/r12_trig_vectors.txt", "r"); static char line[2048]; uint8_t img[0x159]; struct acq_trig t; struct acq_settings set; struct acq_hw_shadow sh; struct fpga_ops o;
-    unsigned ticks = 0, skipped = 0, evs[16] = {0}; int live = 0; memset(&o, 0, sizeof o); o.reg_write = f_wr; o.reg_read = f_rd;
+    unsigned ticks = 0, skipped = 0, evs[16] = {0}; int live = 0; unsigned rolls = 0; memset(&o, 0, sizeof o); o.reg_write = f_wr; o.reg_read = f_rd;
     if (!f) { puts("no vectors"); return 2; }
     while (fgets(line, sizeof line, f)) {
         if (!strncmp(line, "SCEN", 4)) {
-            long long clk, w8, w12, w16, w20, reg2, ts, n; int pos; hex(line + 5, img, 0x159); sscanf(line + 5 + 0x159 * 2, "%lld %lld %lld %lld %lld %lld %lld %lld", &clk, &w8, &w12, &w16, &w20, &reg2, &ts, &n); (void)pos; (void)w12; (void)w16; (void)w20;
-            acq_trig_init(&t); t.sig = (uint8_t)(ts & 1); t.toggle = (uint8_t)(ts >> 1); sh.reg2 = (uint8_t)reg2; sh.reg6 = 0; sh.armed = 0;
+            long long clk, w8, w12, w16, w20, reg2, ts, prev, n; int pos; hex(line + 5, img, 0x159); sscanf(line + 5 + 0x159 * 2, "%lld %lld %lld %lld %lld %lld %lld %lld %lld", &clk, &w8, &w12, &w16, &w20, &reg2, &ts, &prev, &n); (void)pos; (void)w12; (void)w16; (void)w20;
+            acq_trig_init(&t); t.sig = (uint8_t)(ts & 1); t.toggle = (uint8_t)(ts >> 1); t.prev_pos = (uint32_t)prev; sh.reg2 = (uint8_t)reg2; sh.reg6 = 0; sh.armed = 0;
             acq_settings_view(img, &set); set.cfg.trig_wrap = (uint32_t)w8; scen++; tk = 0; live = 1;
         } else if (!strncmp(line, "TICK", 4) && live) {
             long long now; int pos, nrd, nwr; char *p; uint8_t post[0x159]; unsigned ev = 0, fl0, fl1, r2;
@@ -34,9 +34,10 @@ int main(int argc, char **argv)
             CK(!rd_mismatch && ir == nr); CK(nw == (unsigned)nwr); for (unsigned i = 0; i < nw && i < (unsigned)nwr; i++) CK(wr_[i] == ew[i] && wv[i] == ev_[i]);
             CK(!memcmp(img, post, 0x159)); CK(t.sig == fl0 && t.toggle == fl1 && sh.reg2 == r2);
             for (unsigned b = 0; b < 4; b++) if (ev & (1u << b)) evs[b]++;
+            if (ev & ACQ_EV_ROLL) rolls++;
             tk++;
         }
     }
-    printf("R12 trigger machine: %u scenarios, %u ticks (%u scenarios stopped on native refusal), events armed %u triggered %u forced %u stopped %u; %d checks, %d failures\n", scen, ticks, skipped, evs[0], evs[1], evs[2], evs[3], checks, fails);
+    printf("R12 trigger machine: %u scenarios, %u ticks (%u scenarios stopped on native refusal), events armed %u triggered %u forced %u stopped %u, roll steps %u; %d checks, %d failures\n", scen, ticks, skipped, evs[0], evs[1], evs[2], evs[3], rolls, checks, fails);
     return fails ? 1 : 0;
 }

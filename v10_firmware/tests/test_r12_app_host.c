@@ -49,10 +49,14 @@ int main(void)
     CK(a.img[0xEC] == 2); fail_burst = 1; status = 3; r = app_step(&a);
     if (getenv("DBG")) printf("r=%d phase=%d frames=%u valid=%d err=%d ses=%d\n", r, a.phase, a.frames, a.st.valid, a.last_err, a.ses.state);
     CK(r != 0 && !a.st.valid && a.frames == 0 && a.phase == APP_FAULT); fail_burst = 0;
-    /* roll mode (s[0xED]==1) is refused explicitly, without register writes, and is not a fault */
+    /* roll mode (s[0xED]==1): the stock roll state machine runs, but no roll data is ever published */
     CK(fresh(&a) == 0); (void)app_step(&a);
-    a.img[0xED] = 1; a.img[0xEC] = 0; a.img[0xE9] = 1; a.img[0xE8] = 0; nw = 0; r = app_step(&a);
-    CK(r == ACQ_TRIG_ERR_ROLL && nw == 0 && a.phase == APP_RUN && !a.st.valid);
+    a.img[0xED] = 1; a.img[0xEC] = 0; a.img[0xE8] = 1; status = 3;
+    for (int i = 0; i < 400; i++) (void)app_step(&a);
+    CK(a.phase == APP_RUN && a.roll_steps > 0 && a.frames == 0 && !a.st.valid && a.img[0xEC] == 3);
+    /* out-of-range float multiplier in roll state -> explicit error, not a fault, nothing published */
+    a.img[0xE4] = 0; a.img[0xE5] = 0; a.img[0xE6] = 0x80; a.img[0xE7] = 0x7F; r = 0; for (int i = 0; i < 400 && r != ACQ_TRIG_ERR_ROLL; i++) r = app_step(&a);
+    CK(r == ACQ_TRIG_ERR_ROLL && a.phase == APP_RUN && !a.st.valid);
     /* SINGLE: after one trigger the mode returns to STOP and the capture is retained */
     CK(fresh(&a) == 0); CK(app_set_mode(&a, 2) == 0);
     status = 0; for (int i = 0; i < 400 && a.img[0xEC] != 2; i++) (void)app_step(&a);

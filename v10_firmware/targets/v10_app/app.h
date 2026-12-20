@@ -33,7 +33,7 @@ struct app {
     struct fe_state fe; uint8_t cal[FE_CAL_SIZE];   /* front-end shadow + calibration arrays (stock DEFAULTS only: flash calibration is not read) */
     const struct fe_pd *pd; uint32_t (*now)(void);  /* board hooks (PD data port, 3 MHz down counter); NULL -> acquisition stays gated */
     uint8_t fe_ready, fe_inited; uint32_t fe_gaps; int fe_err;
-    uint32_t last_ev;
+    uint32_t last_ev, roll_steps;
     int cfg_reason;                 /* why the app is still in NO_CONFIG: 0 none, else acq_session/acq_timebase error */
     uint8_t bufA[APP_BUF], bufB[APP_BUF];
 };
@@ -52,7 +52,7 @@ int  app_load_settings(struct app *a, const uint8_t *blob, uint32_t clk_w);
 #define APP_GAP_SETTLE      0x02u   /* stock settle/scan state machine 0x80012760 and its timers (0x801828F8/0x80182904) not reconstructed */
 #define APP_GAP_CALIB       0x04u   /* calibration arrays are stock DEFAULTS (offset 990000, gain 1000): flash record 0x2B1000 not read -> uncalibrated */
 #define APP_GAP_SIGGEN      0x08u   /* regs 0x10/0x11, reg6 bit1/2: provisional signal-source interpretation (I); not written */
-#define APP_GAP_ROLL        0x10u   /* long-timebase roll state (s[0xED]==1) not reconstructed: refused with ACQ_TRIG_ERR_ROLL */
+#define APP_GAP_ROLL        0x10u   /* roll state machine (s[0xED]==1, stock state 3) reconstructed and verified, but the roll sample readout path is not: no roll data is published */
 int  app_set_hw(struct app *a, const struct fe_pd *pd, uint32_t (*now)(void));
 int  app_frontend_apply(struct app *a);                         /* fe_init (once) + reg 0x1A + CH-A (+ CH-B when s[2]==1), as stock 0x8000F9B0/0x80008BA0/0x800095FC */
 int  app_set_mode(struct app *a, unsigned mode);                /* s[0]: 0 STOP, 1 RUN, 2 SINGLE; restarts acquisition like a settings change */

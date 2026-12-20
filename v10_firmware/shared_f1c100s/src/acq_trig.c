@@ -9,8 +9,11 @@ int acq_timer_expired(struct acq_timer *t, uint32_t now)
 void acq_trig_init(struct acq_trig *t)
 {
     t->t_fill.start = t->t_roll.start = t->t_to.start = t->t_sig.start = 0; t->t_fill.ticks = t->t_roll.ticks = t->t_to.ticks = t->t_sig.ticks = 0;
-    t->sig = t->toggle = 0; t->armed_count = t->trig_count = 0;
+    t->sig = t->toggle = 0; t->prev_pos = 0; t->armed_count = t->trig_count = 0;
 }
+static float b2f(uint32_t u) { union { float f; uint32_t u; } x; x.u = u; return x.f; }
+static int f2u(float f, uint32_t *o) { if (!(f < 4294967040.0f)) return -1; *o = f > 0.0f ? (uint32_t)f : 0u; return 0; }
+static int f2s(float f, int32_t *o) { if (!(f < 2147483520.0f && f > -2147483520.0f)) return -1; *o = (int32_t)f; return 0; }
 static int wr(const struct fpga_ops *o, uint8_t r, uint32_t v) { return o->reg_write(r, v); }
 static int reg2_bit(const struct fpga_ops *o, struct acq_hw_shadow *sh, uint8_t mask, unsigned shift, unsigned v)
 {
@@ -47,7 +50,12 @@ int acq_trig_tick(struct acq_trig *t, uint8_t *s, struct acq_settings *set, uint
     switch (s[0xEC]) {
     case 0:
         if (s[0] == 0) break;
-        if (s[0xED] == 1) return ACQ_TRIG_ERR_ROLL;
+        if (s[0xED] == 1) {                                                          /* 0x8001B4A4: roll start */
+            s[0xE0] = 0x2B; s[0xE1] = 0x01; s[0xEE] = 0; acq_timer_set(&t->t_roll, now, 50000u); t->prev_pos = 0; s[0xEC] = 3;
+            if ((r = acq_apply_config(o, sh, set, clk_w))) return r;
+            s[0xEB] = 0; t->armed_count++; e |= ACQ_EV_ARMED;
+            break;
+        }
         if (s[0xE9] == 0) break;
         if ((r = acq_apply_config(o, sh, set, clk_w))) return r;
         {
@@ -84,7 +92,31 @@ int acq_trig_tick(struct acq_trig *t, uint8_t *s, struct acq_settings *set, uint
         }
         if (s[0] == 0 && s[0x157] != 0) { if ((r = wr(o, ACQ_REG_CMD, 2))) return r; s[0xEC] = 0; e |= ACQ_EV_STOPPED; }
         break; }
-    case 3: return ACQ_TRIG_ERR_ROLL;
+    case 3: {                                                                         /* 0x8001B3B8 */
+        if (s[0] == 0) { if ((r = wr(o, ACQ_REG_CMD, 2))) return r; s[0xEC] = 0; e |= ACQ_EV_STOPPED; break; }
+        if (!acq_timer_expired(&t->t_roll, now)) break;
+        acq_timer_set(&t->t_roll, now, 60000u);
+        if ((r = acq_cmd_force_trigger(o))) return r;
+        {
+            struct acq_cfg c = set->cfg; int32_t pos; uint32_t r4, f_u, sb, e0; float fm = b2f(g32(s, 0xE4)); int64_t s8 = (int64_t)((uint64_t)g32(s, 8) | (uint64_t)g32(s, 0xC) << 32); int64_t half = s8 / 2;
+            if ((r = acq_get_trigger_pos(o, &c, &pos))) return r;
+            r4 = (uint32_t)pos;
+            if (f2u(fm, &f_u)) return ACQ_TRIG_ERR_ROLL;
+            sb = (f_u ? r4 / f_u : 0u) * f_u;
+            { uint32_t h = sb - (uint32_t)half; s[0x44] = (uint8_t)h; s[0x45] = (uint8_t)(h >> 8); s[0x46] = (uint8_t)(h >> 16); s[0x47] = (uint8_t)(h >> 24); }
+            if (s[0xEE] == 0) {
+                if (s8 - (int64_t)r4 < 0 || r4 < t->prev_pos) { s[0xEE] = 1; s[0xE0] = 0; s[0xE1] = 0; }
+                else {
+                    if (r4 <= 20u) e0 = 299u;
+                    else { float q = (float)(r4 - 20u) / fm; if (f2u(299.0f - q, &e0)) return ACQ_TRIG_ERR_ROLL; }
+                    s[0xE0] = (uint8_t)e0; s[0xE1] = (uint8_t)(e0 >> 8);
+                    { int32_t v; uint32_t e0h = e0 & 0xFFFFu; if (f2s(((float)(int32_t)(299 - (int32_t)e0h)) * fm - (float)half, &v)) return ACQ_TRIG_ERR_ROLL; s[0x44] = (uint8_t)v; s[0x45] = (uint8_t)(v >> 8); s[0x46] = (uint8_t)(v >> 16); s[0x47] = (uint8_t)(v >> 24); }
+                }
+            }
+            t->prev_pos = r4;
+        }
+        e |= ACQ_EV_FORCED | ACQ_EV_ROLL;
+        break; }
     default: break;
     }
     { uint32_t tw = set->cfg.trig_wrap; uint8_t rf = set->rate_from_image; acq_settings_view(s, set); set->cfg.trig_wrap = tw; set->rate_from_image = rf; }

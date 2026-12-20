@@ -21,9 +21,11 @@ for k in range(300):
     img, (w8, w12, w16, w20) = rnd.choice(bases); img = bytearray(img)
     img[0] = rnd.choice([0, 1, 1, 1, 2]); img[0xE8] = rnd.choice([0, 1]); img[0xE9] = rnd.choice([0, 1]); img[0xEA] = rnd.choice([0, 1]); img[0xEC] = rnd.choice([0, 0, 1, 2])
     img[0x41] = rnd.choice([0, 1]); img[0x43] = rnd.choice([0, 1]); img[0x40] = rnd.choice([0, 1]); img[0x157] = rnd.choice([0, 1]); img[0x48:0x4A] = struct.pack('<h', rnd.randrange(29, 228))
-    reg2 = rnd.randrange(256); tog = rnd.choice([0, 1]); sig = rnd.choice([0, 1])
+    roll = rnd.random() < .4
+    if roll: img[0xED] = 1; img[0xEE] = rnd.choice([0, 0, 1]); img[0xEC] = rnd.choice([0, 3, 3]); img[0x157] = 0
+    prev = rnd.choice([0, rnd.randrange(0, 40), rnd.randrange(0, 70000)]); reg2 = rnd.randrange(256); tog = rnd.choice([0, 1]); sig = rnd.choice([0, 1])
     u = Uc(UC_ARCH_ARM, UC_MODE_ARM); u.mem_map(0x80000000, 0x400000); u.mem_write(0x80000000, body); u.mem_map(0x01C00000, 0x400000)
-    u.mem_write(S, bytes(img)); u.mem_write(RB + 4, struct.pack('<IIIII', 250000000, w8, w12, w16, w20)); u.mem_write(SH, bytes([sig, tog])); u.mem_write(0x8009E338, bytes([reg2]))
+    u.mem_write(S, bytes(img)); u.mem_write(RB + 4, struct.pack('<IIIII', 250000000, w8, w12, w16, w20)); u.mem_write(SH, bytes([sig, tog])); u.mem_write(SH + 4, struct.pack('<I', prev)); u.mem_write(0x8009E338, bytes([reg2]))
     st = {'now': 0, 'reads': [], 'writes': []}
     def hook(uc, a, sz, ud):
         if a == 0x8001D95C: uc.reg_write(UC_ARM_REG_R0, st['now'] & 0xFFFFFFFF); uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
@@ -41,5 +43,5 @@ for k in range(300):
         except Exception: ok = False; break
         post = bytes(u.mem_read(S, 0x159)); fl = bytes(u.mem_read(SH, 2)); r2 = bytes(u.mem_read(0x8009E338, 1))
         lines.append('TICK %d %d %s %d %s %s %s' % (now, len(st['reads']), ' '.join('%d:%d' % x for x in st['reads']) or '-', len(st['writes']), ' '.join('%d:%d' % x for x in st['writes']) or '-', post.hex(), '%d %d %d' % (fl[0], fl[1], r2[0])))
-    if ok: out.append('SCEN %s %d %d %d %d %d %d %d %d' % (bytes(img).hex(), 250000000, w8, w12, w16, w20, reg2, tog * 2 + sig, len(lines))); out += lines
+    if ok: out.append('SCEN %s %d %d %d %d %d %d %d %d %d' % (bytes(img).hex(), 250000000, w8, w12, w16, w20, reg2, tog * 2 + sig, prev, len(lines))); out += lines
 open(sys.argv[3], 'w').write('\n'.join(out) + '\n'); print(sum(l.startswith('SCEN') for l in out), 'scenarios')

@@ -71,6 +71,7 @@ static int step_trig(struct app *a)
     r = acq_trig_tick(&a->trig, a->img, &a->set, a->clk_w, a->ses.ops, &a->ses.sh, a->now(), &ev);
     if (r) { a->last_err = r; a->st.valid = 0; if (r != ACQ_TRIG_ERR_ROLL) { a->faults++; a->phase = APP_FAULT; } return r; }
     a->last_ev = ev; a->ses.cfg.ring_head = a->set.cfg.ring_head; a->ses.cfg.mode = a->set.cfg.mode;
+    if (ev & ACQ_EV_ROLL) { a->roll_steps++; a->st.valid = 0; }                  /* roll window/position follow stock; the roll SAMPLE READOUT path is not reconstructed (APP_GAP_ROLL): nothing is published */
     if (ev & ACQ_EV_TRIGGERED) {                                                 /* completion reported by the FPGA: read samples, publish only if every transfer succeeded */
         r = acq_session_capture(&a->ses);
         if (r) { a->last_err = r; a->faults++; a->st.valid = 0; if (a->ses.state == ACQ_FAULT) a->phase = APP_FAULT; return r; }
