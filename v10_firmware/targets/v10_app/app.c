@@ -109,7 +109,7 @@ static int build_waveform(struct app *a, int envelope_only)
         a->wf_src = 2; w.chb = s[2] != 0;
     }
     wf_rows(&w, &a->wfa); if (w.chb) wf_rows(&w, &a->wfb);
-    a->wf_valid = 1; a->wf_frames++;
+    a->wf_valid = 1; a->wf_frames++; a->wf_epoch = a->set_epoch;
     return FPGA_OK;
 }
 static int step_trig(struct app *a)
@@ -128,8 +128,70 @@ static int step_trig(struct app *a)
     }
     return FPGA_OK;
 }
+static void kp_service(struct app *a)
+{
+    if (!a->kp_on || !a->fe_inited || !a->pd || !a->now) return;
+    if (!a->ktimer.ticks) acq_timer_set(&a->ktimer, a->now(), 15000u);                              /* 0x80012590: timer 0x801828F8, period 0x3A98 */
+    kp_step(&a->kp, &a->fe, a->pd, &a->khw, a->img, acq_timer_expired(&a->ktimer, a->now()));
+    uint32_t ev = kp_get_event(&a->kp, a->img);
+    if (ev) { a->key_events++; a->key_last = ev; app_key_event(a, ev); }
+}
+void app_set_keys(struct app *a, const struct kp_hw *h) { if (a && h) { a->khw = *h; kp_init(&a->kp); a->ktimer.ticks = 0; a->kp_on = 1; } }
+/* Transactional settings change: derive and validate on the live image, restore everything on failure. */
+static int ctl_commit(struct app *a, int new_epoch, const uint8_t *simg)
+{
+    struct acq_settings sset = a->set; struct acq_derive_ram sram = a->ram; struct acq_derive_notes sn = a->notes; uint32_t w, v; int r;
+    if ((r = acq_settings_refresh(a->img, &a->ram, &a->notes))) goto fail;
+    acq_settings_view(a->img, &a->set); a->set.cfg.trig_wrap = a->ram.w8; a->set.rate_from_image = 0;
+    if ((r = acq_timebase_word(a->clk_w, a->set.rate_d, a->set.cfg.chb_enable, &w))) goto fail;
+    if ((r = fe_offset_value(a->img, a->cal, 0, &v)) || (r = fe_offset_value(a->img, a->cal, 1, &v))) goto fail;     /* front-end values validated before anything is applied */
+    if ((r = acq_session_set_cfg(&a->ses, &a->set.cfg, a->set.scale_d0))) goto fail;
+    a->fe_ready = 0; a->cfg_applied = 0; acq_trig_init(&a->trig); a->img[0xEC] = 0; a->st.valid = 0; a->ctl_err = 0;      /* front end re-applied before the next capture */
+    if (new_epoch) a->set_epoch++;
+    return 0;
+fail:
+    for (unsigned i = 0; i < ACQ_SET_IMG; i++) a->img[i] = simg[i];
+    a->set = sset; a->ram = sram; a->notes = sn; a->ctl_err = r;
+    return r;
+}
+static int bump(uint8_t *p, int dir, unsigned lo, unsigned hi) { int v = (int)*p + dir; if (v < (int)lo || v > (int)hi) return APP_ERR_CTL_LIMIT; *p = (uint8_t)v; return 0; }
+int app_ctl_adjust(struct app *a, unsigned item, int dir)
+{
+    if (!a || a->phase != APP_RUN || !a->use_trig || (dir != 1 && dir != -1)) return APP_ERR_GATED;
+    int r = 0, epoch = 1; uint8_t *s = a->img, old[ACQ_SET_IMG];
+    for (unsigned i = 0; i < ACQ_SET_IMG; i++) old[i] = s[i];
+    switch (item) {
+    case CTL_RUNSTOP: s[0] = s[0] ? 0 : 1; epoch = 0; break;                                      /* s[0]: stock run flag (R12 state machine) */
+    case CTL_TIMEBASE: r = bump(&s[0x14], dir, 0, 35); break;                                       /* time/div table index (0x8002BBE8, 36 entries) */
+    case CTL_CHMODE: s[2] = s[2] ? 0 : 1; break;                                                    /* 0: CH-A only, 1: A+B (R9/R12 usage); other stock values unresolved */
+    case CTL_A_RANGE: r = bump(&s[0x4A], dir, 0, 13); break;                                        /* volts/div index (table 0x8002BD08, 14 entries) */
+    case CTL_B_RANGE: r = bump(&s[0x8C], dir, 0, 13); break;
+    case CTL_A_POS: case CTL_B_POS: { uint8_t *q = s + (item == CTL_A_POS ? 0x88 : 0xC8); int32_t v = (int32_t)((uint32_t)q[0] | (uint32_t)q[1] << 8 | (uint32_t)q[2] << 16 | (uint32_t)q[3] << 24) + dir;
+        if (v < -100 || v > 100) { r = APP_ERR_CTL_LIMIT; break; }                                  /* native bound (stock bound not recovered) */
+        q[0] = (uint8_t)v; q[1] = (uint8_t)(v >> 8); q[2] = (uint8_t)(v >> 16); q[3] = (uint8_t)(v >> 24); break; }
+    case CTL_A_COUPLING: s[0x74] = s[0x74] == 1 ? 0 : 1; break;                                     /* coupling bit = (s[0x74]==1), 0x800125D0 argument */
+    case CTL_B_COUPLING: s[0xB4] = s[0xB4] == 1 ? 0 : 1; break;
+    default: return APP_ERR_CTL_LIMIT;
+    }
+    if (r) { a->ctl_err = r; return r; }
+    return ctl_commit(a, epoch, old);   /* on failure the image is restored from `old`: no partially applied setting */
+}
+void app_key_event(struct app *a, uint32_t ev)
+{
+    if (ev & (KP_EV_LONG | KP_EV_PE)) return;                                                       /* long press and PE11-modified keys: stock meaning unresolved */
+    switch (ev) {
+    case 2: a->img[0x131] = (a->img[0x131] & 1) ? 0 : 1; break;                                      /* stock 0x80005588: menu toggle (s[0x131]) */
+    case 9: a->img[0x131] = 0; break;                                                                /* stock: 9 = confirm/exit, consumed */
+    case 0x10: if (a->img[0x131] & 1) a->menu_item = (uint8_t)((a->menu_item + 1) % CTL_COUNT); break;  /* stock: next item (wraps) */
+    case 0x11: if (a->img[0x131] & 1) a->menu_item = (uint8_t)((a->menu_item + CTL_COUNT - 1) % CTL_COUNT); break;
+    case 6: if (a->img[0x131] & 1) (void)app_ctl_adjust(a, a->menu_item, 1); break;                 /* 6 = value up, 8 = value down (calibration-mode handler 0x8001C1A0 evidence) */
+    case 8: if (a->img[0x131] & 1) (void)app_ctl_adjust(a, a->menu_item, -1); break;
+    default: break;                                                                                  /* all other codes: UNIDENTIFIED */
+    }
+}
 int app_step(struct app *a)
 {
+    kp_service(a);
     if (a->phase == APP_RUN && a->use_trig) return step_trig(a);
     if (a->phase != APP_RUN) return a->phase == APP_FAULT ? a->last_err : FPGA_OK;
     int r;

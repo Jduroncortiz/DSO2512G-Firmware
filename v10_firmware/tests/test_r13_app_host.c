@@ -28,6 +28,7 @@ static int rdflash(uint32_t addr, uint8_t *buf, uint32_t len)
     if (addr == ACQ_SET_FLASH && len == ACQ_SET_BLOB) memcpy(buf, flash_set, len); else if (addr == NVM_CAL_FLASH && len == NVM_CAL_REC) memcpy(buf, flash_cal, len); else return NOR_RO_ERR_RANGE;
     return 0;
 }
+static unsigned nbeep, ndelay; static uint32_t perd(void *c) { (void)c; return 0; } static void kdl(void *c, uint32_t u) { (void)c; (void)u; ndelay++; } static void kbp(void *c, uint32_t d) { (void)c; (void)d; nbeep++; }
 static uint16_t fb[LCD_H][LCD_W]; static int st, nd, wx0, wx1, wy0, wy1, cx, cy; static uint8_t db[4];
 static void b_cmd(uint8_t c) { st = c; nd = 0; }
 static void b_data(uint8_t d) { if (nd < 4) db[nd++] = d; if (nd == 4) { if (st == 0x2A) { wx0 = db[0] << 8 | db[1]; wx1 = db[2] << 8 | db[3]; } else if (st == 0x2B) { wy0 = db[0] << 8 | db[1]; wy1 = db[2] << 8 | db[3]; } } }
@@ -73,6 +74,38 @@ int main(void)
     /* f) roll: state machine runs, envelope read-out publishes the partial window, no trigger frame is counted */
     CK(fresh(&a) == 0); (void)app_step(&a); a.img[0xED] = 1; a.img[0xEC] = 0; a.img[0xE8] = 1; status = 3; for (int i = 0; i < 400; i++) (void)app_step(&a);
     CK(a.roll_steps > 0 && a.frames == 0 && a.phase == APP_RUN);
-    printf("R13 app: %d checks, %d failures (roll steps %u, roll waveforms %u, wf_err %d)\n", checks, fails, a.roll_steps, a.wf_frames, a.wf_err);
+
+    /* ---- R14: key events, independent controls, transactional changes, retained-vs-live waveform, shared shift word ownership ---- */
+    {
+        static const struct kp_hw KHW = { perd, kdl, kbp, 0 }; int step;
+        CK(fresh(&a) == 0); app_set_keys(&a, &KHW); status = 0;
+        for (int i = 0; i < 30 && !a.fe_ready; i++) (void)app_step(&a);
+        CK(a.fe_ready && a.fe_inited);
+        uint32_t keep = a.fe.word & ~0xFFu;                                                           /* every non-key bit owned by the front end */
+        pdv = 0x800;                                                                                 /* caller-chosen stimulus: PD11 high */
+        for (step = 0; step < 200 && !a.key_events; step++) { if (step == 40) pdv = 0; (void)app_step(&a); }
+        CK(a.key_events == 1 && a.key_last == 2 && (a.img[0x131] & 1) && nbeep >= 1 && ndelay >= 1);
+        CK((a.fe.word & ~0xFFu) == keep && (a.fe.word & 0xFFu) == 0);                                 /* key scan left the front-end bits intact and the key byte idle */
+        app_key_event(&a, 0x10); CK(a.menu_item == CTL_TIMEBASE); app_key_event(&a, 0x11); CK(a.menu_item == CTL_RUNSTOP); app_key_event(&a, 0x11); CK(a.menu_item == CTL_COUNT - 1); app_key_event(&a, 0x10);
+        app_key_event(&a, 0x10); CK(a.menu_item == CTL_TIMEBASE);
+        app_key_event(&a, 0x90); app_key_event(&a, 0x46); CK(a.menu_item == CTL_TIMEBASE && a.set_epoch == 0);          /* long press / PE11 modified: ignored */
+        for (int i = 0; i < 200 && a.img[0xEC] != 2; i++) { status = 0; (void)app_step(&a); }
+        status = 3; (void)app_step(&a); CK(a.wf_valid && a.wf_epoch == a.set_epoch);                      /* live waveform */
+        uint8_t tb = a.img[0x14]; uint32_t rate0 = a.set.rate_d, ep = a.set_epoch;
+        app_key_event(&a, 6);                                                                         /* timebase up */
+        CK(a.img[0x14] == tb + 1 && a.set.rate_d != rate0 && a.set_epoch == ep + 1 && !a.fe_ready && !a.st.valid && a.wf_valid && a.wf_epoch != a.set_epoch);
+        memset(fb, 0, sizeof fb); CK(app_view_draw(&a, &BK) == 0); CK(count_color(0xFFE0, 10, 26, 150, 160) == 0 && count_color(0x7BEF, 10, 26, 300, 160) > 50);   /* retained = grey, never presented as live */
+        a.img[0x14] = 35;
+        CK(app_ctl_adjust(&a, CTL_TIMEBASE, 1) == APP_ERR_CTL_LIMIT && a.img[0x14] == 35);            /* limit: unchanged */
+        a.img[0x14] = tb + 1;
+        a.img[0x88] = 100; a.img[0x89] = a.img[0x8A] = a.img[0x8B] = 0; CK(app_ctl_adjust(&a, CTL_A_POS, 1) == APP_ERR_CTL_LIMIT);
+        a.img[0x88] = 0; CK(app_ctl_adjust(&a, CTL_A_COUPLING, 1) == 0 && a.img[0x74] != 0);
+        CK(app_ctl_adjust(&a, CTL_RUNSTOP, 1) == 0 && a.img[0] == 0);
+        CK(app_ctl_adjust(&a, 99, 1) == APP_ERR_CTL_LIMIT && app_ctl_adjust(&a, CTL_TIMEBASE, 2) == APP_ERR_GATED);
+        a.img[0] = 1; status = 0; for (int i = 0; i < 30 && !a.fe_ready; i++) (void)app_step(&a); CK(a.fe_ready);          /* front end re-applied before capture resumes */
+        for (int i = 0; i < 400 && a.img[0xEC] != 2; i++) { status = 0; (void)app_step(&a); }
+        status = 3; (void)app_step(&a); CK(a.wf_valid && a.wf_epoch == a.set_epoch && a.st.valid);       /* new live capture under the new settings */
+    }
+    printf("R14 app+R13 app: %d checks, %d failures (roll steps %u, roll waveforms %u, wf_err %d)\n", checks, fails, a.roll_steps, a.wf_frames, a.wf_err);
     return fails != 0;
 }

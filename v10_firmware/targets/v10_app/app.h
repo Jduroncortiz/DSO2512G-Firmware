@@ -13,6 +13,7 @@
 #include "frontend.h"
 #include "nvm_cal.h"
 #include "wf.h"
+#include "keypad.h"
 enum app_phase { APP_BOOT = 0, APP_NO_CONFIG, APP_RUN, APP_FAULT };
 #define APP_BUF 3000u
 struct app_raw_stats { int32_t vmin, vmax, sum; uint32_t n; uint8_t valid; uint64_t sumsq; };   /* raw offset-binary codes minus 128 (CH-A buffer); no volts (calibration U). sumsq = sum (code-128)^2 (scale 1, offset 0: NATIVE, not the stock scaled accumulation) */
@@ -39,9 +40,18 @@ struct app {
     uint8_t nvm_set_state, nvm_cal_state; int nvm_err;
     /* R13 waveform: per-channel display records built ONLY from a valid acquisition (envelope read-out or sample-buffer decimation); wf_valid==0 -> nothing to draw */
     struct wf_rec wfa, wfb; uint8_t wf_valid, wf_src /* 0 none, 1 envelope (0x80011B34), 2 buffers (0x80007DF8) */; int wf_err; uint32_t wf_frames; uint8_t env0[600], env1[600];   /* R13: persistent-data provenance (enum app_nvm_set / nvm_cal_state) */
+    /* R14: front-panel keys (stock scan/state machine reconstructed in keypad.c) and the independent control menu */
+    struct kp kp; struct kp_hw khw; struct acq_timer ktimer; uint8_t kp_on, menu_item; uint32_t set_epoch, wf_epoch, key_events, key_last; int ctl_err;
     int cfg_reason;                 /* why the app is still in NO_CONFIG: 0 none, else acq_session/acq_timebase error */
     uint8_t bufA[APP_BUF], bufB[APP_BUF];
 };
+/* R14 controls. Items of the INDEPENDENT (native, not the stock six-page) menu; navigation keys follow stock evidence (key 2 menu toggle = s[0x131], 0x10/0x11 item next/prev,
+ * 6/8 value up/down, 9 exit). Every change is transactional: derive + validate, then commit; failure leaves the old settings untouched. */
+enum app_ctl_item { CTL_RUNSTOP, CTL_TIMEBASE, CTL_CHMODE, CTL_A_RANGE, CTL_A_POS, CTL_A_COUPLING, CTL_B_RANGE, CTL_B_POS, CTL_B_COUPLING, CTL_COUNT };
+int  app_ctl_adjust(struct app *a, unsigned item, int dir);     /* dir = +1 / -1; 0 on success, else error with settings unchanged */
+void app_key_event(struct app *a, uint32_t ev);                 /* decoded key event from kp_get_event */
+void app_set_keys(struct app *a, const struct kp_hw *h);        /* enable key scanning (needs app_set_hw) */
+#define APP_ERR_CTL_LIMIT (-61)
 #define APP_LINK_TEST_WORD 0x123456u   /* stock literal at 0x80015974, written to reg 0x11 at 0x800156F8 and read back at 0x80015700 */
 int  app_init(struct app *a, const struct fpga_ops *o);        /* stock-established link self-test only (reg 0x11 write+readback); DEV: compares */
 int  app_set_config(struct app *a, const struct acq_cfg *c, int64_t scale_d0);
@@ -53,8 +63,8 @@ int  app_load_settings(struct app *a, const uint8_t *blob, uint32_t clk_w);
 /* R12 readiness gate: the capture state machine does not start until the front end (shift chain, offset DACs, reg 0x1A) has been applied from the derived
  * settings with the stock-verified sequence. Elements not reconstructed are listed in fe_gaps; they are NOT replaced by assumptions. */
 #define APP_ERR_GATED (-60)
-#define APP_GAP_WORD_BITS   0x01u   /* shift-word bits 0-7,13-15,22,23 never driven (R13: 0..7 = key-matrix drive of scan 0x80012698, left 0 after every scan (S); 13/22 cleared at init 0x800125A0 and driven only for s[1] in 6..9 by 0x800124E8 (refused natively); 17 has its own writer 0x80012678; 14, 15, 23 have NO writer in the image (initial RAM value assumed 0: I, not proven)) */
-#define APP_GAP_SETTLE      0x02u   /* stock settle/scan state machine 0x80012760 and its timers (0x801828F8/0x80182904) not reconstructed */
+#define APP_GAP_WORD_BITS   0x01u   /* shift-word bits 0-7,13-15,22,23 never driven (R14: owner = fe_state.word, keypad.c and frontend.c touch disjoint bits; R13: 0..7 = key-matrix drive of scan 0x80012698, left 0 after every scan (S); 13/22 cleared at init 0x800125A0 and driven only for s[1] in 6..9 by 0x800124E8 (refused natively); 17 has its own writer 0x80012678; 14, 15, 23 have NO writer in the image (initial RAM value assumed 0: I, not proven)) */
+#define APP_GAP_SETTLE      0x02u   /* R14: key state machine 0x80012764 reconstructed; the analogue settling delay after relay changes (second timer 0x80182904, state machine 0x8001A1F0) is not */
 #define APP_GAP_CALIB       0x04u   /* calibration arrays are stock DEFAULTS (offset 990000, gain 1000): flash record 0x2B1000 not read -> uncalibrated */
 #define APP_GAP_SIGGEN      0x08u   /* regs 0x10/0x11, reg6 bit1/2: provisional signal-source interpretation (I); not written */
 #define APP_GAP_CALVER      0x20u   /* R13: calibration record loaded from flash passed only the single stock range check (word 0x80 in 500..1500); no checksum exists: plausible, NOT verified */

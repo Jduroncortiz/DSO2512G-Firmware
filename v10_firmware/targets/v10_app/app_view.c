@@ -25,7 +25,7 @@ static int fm_q16(uint32_t b, uint32_t *q) { uint32_t e = (b >> 23) & 0xFFu, m =
 static char *volt_txt(char *o, int64_t uv) { if (uv >= 1000000) { o = u32s(o, (uint32_t)(uv / 1000000)); return cat(o, "V"); } o = u32s(o, (uint32_t)(uv / 1000)); return cat(o, "MV"); }
 static int draw_wave(const struct app *a, const struct lcd_backend *b)
 {
-    int r, dx, dy; const struct wf_rec *rec[2]; static const uint16_t col[2] = { 0xFFE0, 0x07FF };
+    int r, dx, dy; const struct wf_rec *rec[2]; static const uint16_t colv[2] = { 0xFFE0, 0x07FF }, cold[2] = { 0x7BEF, 0x4A69 }; const uint16_t *col = a->wf_epoch == a->set_epoch ? colv : cold;   /* retained (old settings) = grey */
     if ((r = lcd_fill_rect(b, PX, PY, PW, PH, 0x0000))) return r;
     for (dx = 0; dx <= 12; dx++) if ((r = gfx_vline(b, PX + (dx == 12 ? PW - 1 : dx * 25), PY, PH, dx == 6 ? 0x5ACB : 0x2104))) return r;
     for (dy = 0; dy <= 8; dy++) if ((r = gfx_hline(b, PX, PY + (dy == 8 ? PH - 1 : dy * 20), PW, dy == 4 ? 0x5ACB : 0x2104))) return r;
@@ -48,6 +48,29 @@ static int draw_wave(const struct app *a, const struct lcd_backend *b)
 static uint32_t isqrt64(uint64_t v) { uint64_t r = 0, bit = 1ull << 62; while (bit > v) bit >>= 2; while (bit) { if (v >= r + bit) { v -= r + bit; r = (r >> 1) + bit; } else r >>= 1; bit >>= 2; } return (uint32_t)r; }
 /* raw-code summary (NATIVE integer arithmetic, truncating; stock post-loop rounding of 0x80006AD8 is not reconstructed): codes are (byte-128) */
 static char *x100(char *o, int64_t v) { if (v < 0) { *o++ = '-'; v = -v; } o = u32s(o, (uint32_t)(v / 100)); *o++ = '.'; *o++ = (char)('0' + (v / 10) % 10); *o++ = (char)('0' + v % 10); return o; }
+static int draw_menu(const struct app *a, const struct lcd_backend *b)
+{
+    static const char *const nm[CTL_COUNT] = { "RUN/STOP", "TIMEBASE", "CHANNELS", "A RANGE", "A POS", "A CPL BIT", "B RANGE", "B POS", "B CPL BIT" };
+    char m[40], *o; int r; const uint8_t *s = a->img;
+    if ((r = lcd_fill_rect(b, PX + 150, PY + 2, 148, 11 * CTL_COUNT + 4, 0x0000))) return r;
+    for (unsigned i = 0; i < CTL_COUNT; i++) {
+        o = m; o = cat(o, i == a->menu_item ? ">" : " "); o = cat(o, nm[i]); o = cat(o, " ");
+        switch (i) {
+        case CTL_RUNSTOP: o = cat(o, s[0] ? "RUN" : "STOP"); break;
+        case CTL_TIMEBASE: o = cat(o, "IDX "); o = u32s(o, s[0x14]); break;
+        case CTL_CHMODE: o = cat(o, s[2] ? "A+B" : "A"); break;
+        case CTL_A_RANGE: o = u32s(o, s[0x4A]); break;
+        case CTL_B_RANGE: o = u32s(o, s[0x8C]); break;
+        case CTL_A_POS: o = s32s(o, (int32_t)((uint32_t)s[0x88] | (uint32_t)s[0x89] << 8 | (uint32_t)s[0x8A] << 16 | (uint32_t)s[0x8B] << 24)); break;
+        case CTL_B_POS: o = s32s(o, (int32_t)((uint32_t)s[0xC8] | (uint32_t)s[0xC9] << 8 | (uint32_t)s[0xCA] << 16 | (uint32_t)s[0xCB] << 24)); break;
+        case CTL_A_COUPLING: o = u32s(o, s[0x74] == 1); break;
+        default: o = u32s(o, s[0xB4] == 1); break;
+        }
+        *o = 0;
+        if ((r = gfx_text(b, PX + 152, PY + 4 + (int)i * 11, m, 1, i == a->menu_item ? 0xFFE0 : 0xFFFF, 0x0000)) < 0) return r;
+    }
+    return 0;
+}
 int app_view_draw(const struct app *a, const struct lcd_backend *b)
 {
     static const char *const ph[] = { "BOOT", "NO CONFIG", "RUN", "FAULT" };
@@ -59,6 +82,8 @@ int app_view_draw(const struct app *a, const struct lcd_backend *b)
     if ((r = gfx_text(b, 4, 4, m, 2, a->phase == APP_FAULT ? 0xF800 : 0xFFFF, 0x0000)) < 0) return r;
     if (a->cfg_reason == 0 && a->phase != APP_BOOT && a->set.rate_d) { char t[40]; *scale_txt(t, a) = 0; if ((r = gfx_text(b, 150, 4, t, 1, 0x07FF, 0x0000)) < 0) return r; }
     if ((r = draw_wave(a, b))) return r;
+    if (a->img[0x131] & 1) { if ((r = draw_menu(a, b))) return r; }
+    if (a->wf_valid && a->wf_epoch != a->set_epoch && (r = gfx_text(b, PX + 4, PY + PH - 12, "RETAINED: OLD SETTINGS", 1, 0xFD20, 0x0000)) < 0) return r;
     if ((r = lcd_fill_rect(b, 0, PY + PH + 4, LCD_W, 50, 0x0000))) return r;
     o = m; o = cat(o, "RAW CODES, NOT CALIBRATED  SRC "); o = cat(o, a->wf_src == 1 ? "ENV" : a->wf_src == 2 ? "BUF" : "-"); *o = 0;
     if ((r = gfx_text(b, 4, PY + PH + 6, m, 1, 0xFFE0, 0x0000)) < 0) return r;
@@ -74,7 +99,7 @@ int app_view_draw(const struct app *a, const struct lcd_backend *b)
     if (a->st.valid) { o = m; o = cat(o, "RAW MIN "); o = s32s(o, a->st.vmin); o = cat(o, " MAX "); o = s32s(o, a->st.vmax); o = cat(o, " SUM "); o = s32s(o, a->st.sum); o = cat(o, " PP "); o = u32s(o, (uint32_t)(a->st.vmax - a->st.vmin)); *o = 0;
         if ((r = lcd_fill_rect(b, 0, PY + PH + 31, LCD_W, 9, 0x0000))) return r;
         if ((r = gfx_text(b, 4, PY + PH + 32, m, 1, 0x07E0, 0x0000)) < 0) return r; }
-    if (a->st.valid && a->st.n) {
+    if (a->st.valid && a->st.n && a->wf_epoch == a->set_epoch) {
         int64_t mean = (int64_t)a->st.sum * 100 / (int64_t)a->st.n; uint64_t ms = a->st.sumsq * 10000u / a->st.n, mm = (uint64_t)(mean * mean);
         o = m; o = cat(o, "AVG "); o = x100(o, mean); o = cat(o, " RMS "); o = x100(o, (int64_t)isqrt64(ms)); o = cat(o, " ACRMS "); o = x100(o, (int64_t)isqrt64(ms > mm ? ms - mm : 0)); o = cat(o, " (CODES)"); *o = 0;
         if ((r = lcd_fill_rect(b, 0, PY + PH + 40, LCD_W, 9, 0x0000))) return r;
