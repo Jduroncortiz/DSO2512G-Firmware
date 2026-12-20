@@ -25,3 +25,6 @@
 * Scatter-table relocation and heap-base move to host an extension without touching stock RW/ZI.
 * Evidence-class vocabulary (S/R/H/I/U/HW) introduced; legacy "V" renamed S.
 Detailed per-iteration reports are kept verbatim in `docs/history/`.
+
+## V10-R10 (local branch v10-r10, unpublished)
+- Native timebase (reg 7), settings loader/defaults and apply_config sequence, ARM-model verified; app can leave NO_CONFIG only with a supplied settings image. Not hardware validated. See docs/V10_R10_REPORT.md.

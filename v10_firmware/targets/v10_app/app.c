@@ -15,8 +15,22 @@ int app_set_config(struct app *a, const struct acq_cfg *c, int64_t d0)
 {
     if (!a || a->phase == APP_BOOT || a->phase == APP_FAULT) return FPGA_ERR_STATE;
     int r = acq_session_set_cfg(&a->ses, c, d0);
-    a->phase = r ? APP_NO_CONFIG : APP_RUN;
+    a->phase = r ? APP_NO_CONFIG : APP_RUN; a->cfg_applied = 1;   /* R9 path: caller owns hardware configuration, no apply_config here */
     return r;
+}
+int app_load_settings(struct app *a, const uint8_t *blob, uint32_t clk_w)
+{
+    uint32_t w; int r;
+    if (!a || a->phase == APP_BOOT || a->phase == APP_FAULT) return FPGA_ERR_STATE;
+    for (unsigned i = 0; i < sizeof a->img; i++) a->img[i] = 0;
+    a->img_from_flash = blob ? (uint8_t)acq_settings_load(a->img, blob) : 0;
+    if (!a->img_from_flash) acq_settings_defaults(a->img);
+    acq_settings_view(a->img, &a->set); a->clk_w = clk_w; a->cfg_applied = 0;
+    a->phase = APP_NO_CONFIG; a->ses.state = ACQ_NO_CONFIG;
+    if ((r = acq_timebase_word(clk_w, a->set.rate_d, a->set.cfg.chb_enable, &w))) { a->cfg_reason = r; return r; }
+    if ((r = acq_session_set_cfg(&a->ses, &a->set.cfg, a->set.scale_d0))) { a->cfg_reason = r; return r; }
+    a->cfg_reason = 0; a->phase = APP_RUN;
+    return FPGA_OK;
 }
 static void stats(struct app *a)
 {
@@ -30,7 +44,12 @@ static void stats(struct app *a)
 int app_step(struct app *a)
 {
     if (a->phase != APP_RUN) return a->phase == APP_FAULT ? a->last_err : FPGA_OK;
-    int r = acq_session_capture(&a->ses);
+    int r;
+    if (!a->cfg_applied) {                       /* one-time stock apply_config sequence (0x8000F900) before the first capture */
+        if ((r = acq_apply_config(a->ses.ops, &a->ses.sh, &a->set, a->clk_w))) { a->last_err = r; a->faults++; return r; }
+        a->cfg_applied = 1;
+    }
+    r = acq_session_capture(&a->ses);
     if (r) { a->last_err = r; a->faults++; a->st.valid = 0; if (a->ses.state == ACQ_FAULT) a->phase = APP_FAULT; return r; }
     a->frames++; stats(a);
     return FPGA_OK;

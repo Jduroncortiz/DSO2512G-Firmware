@@ -44,3 +44,6 @@ V9: little-endian reads, 0x7D0 increment, 0x1800 wrap, reg 0x0F readiness poll; 
 * Boot: reg 0x11 ← 0x123456 then read back and printed (0x800156F0–0x80015704); fpga_arm(250) follows.
 * Stats loop 0x80006AD8: scale = s[0x90]/25 (magic 0x51EB851F), Σ(b−128), min/max, 64-bit Σ(scale·(b−128) − off)².
 * Not reconstructed: timebase 0x8000FA28, main-loop capture/SINGLE state machine, stats post-loop.
+
+## R10 addendum
+Configuration path: settings image (flash 0x2B0000 blob or stock defaults) -> acq_timebase_word -> acq_apply_config (reg2, reg7, reg5, 0x0E, 0x08, cmd 2, cmd 4) -> R9 capture cycle. See docs/V10_R10_REPORT.md. Unverified on hardware.

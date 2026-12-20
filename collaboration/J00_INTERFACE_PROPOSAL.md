@@ -55,3 +55,8 @@ Result: **81/81 events identical** (22 commands, 58 data bytes, one 0x78 ms dela
 V9 settings/persistence layout, whether V9 stock waits on 0x0F before reading samples on the main path, and whether V9 SPI0 NOR flash code matches ours.
 
 Status: **proposal only — pending joint approval.** No repo migration, no shared-library extraction, no change to licences.
+
+## R10 update (proposals, NOT jointly approved)
+* `acq_timebase_word(clk, rate, chb)`: pure function, no hardware. The decimation/word ladder is V10-FPGA-specific (reg 7 encoding is a V10 fact); only the idea "rate -> divider word" could be shared, not the encoding.
+* `acq_settings_*`: settings image offsets are V10 stock offsets; a V9 mapping requires skysurf's own structure map (not available here).
+* Still shareable in principle: measurement accumulation (`meas_accumulate`), RMS normalisation (once reconstructed), trigger state machine (once reconstructed). Transport stays hardware-specific.

@@ -36,3 +36,7 @@ Byte-identical reproduction of the stock application from source has **not** bee
 
 ## 4. Frozen items check
 No frozen file was modified. `main`, the tag and the public archive are as above; the stray `unicorn` wheel accidentally downloaded into the repository folder during analysis was deleted (untracked, never committed; deletion enabled for that folder by the Operator's approval).
+
+## R10 correction (2026-12-20)
+Resources re-searched for R10 and again NOT found: `DSO2512G_JOINT_DEVELOPMENT_PLAN.md`; any skysurf V9.14 repository or archive newer than R04. Locations checked (names only, no deep reads): connected folders `2026_06_Home_lab_electronics` and `DSO2512G-Firmware` (depth <= 3, excluding `work/`), `~/Downloads`, `~/Desktop`, `~/Documents`, `C:\GitHub`, `~/source/repos`. Only the R02/R03/R04 zips, the hardware-review ZIP, `firmware_reverse_engineering_all_files.zip`, `README.md` and `development/` exist under `files_dso/`. The V9 revision therefore remains unidentified beyond the archive hashes above; the four J00 files stay "my reading of the assignment" and are NOT aligned to the plan. To close this: place the plan file and the V9 repo archive (with its commit id) in a connected folder.
+Baseline for R10: branch `v10-r10` from `v10-r9` (`0a0a2dd4bed1a315ab3ab9552f8e5450e61a2023`); `main` and the R8.1 tag unchanged.

@@ -52,3 +52,6 @@ Frozen hashes: see `COMPATIBILITY.md`.
 ## What nothing here proves
 
 Boot on the instrument; USB enumeration at either speed; any command response from a real unit; display repaint after `#MODE,LIVE`; acquisition continuing during CDC; settings persistence; power-off behaviour; programmer/driver behaviour for selective sector erase; "stable" flash regions being immutable on a real unit.
+
+## R10
+Timebase/settings/apply_config reconstructed and verified offline; blocker: scope_update_timebase_params 0x8000745C (rate/depth derivation) unfinished. No physical validation.
