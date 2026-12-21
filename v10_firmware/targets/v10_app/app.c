@@ -144,7 +144,7 @@ static int roll_service(struct app *a)
     if (!acq_timer_expired(&a->t_disp, t)) return FPGA_OK;
     (void)build_waveform(a, 1); if (a->phase == APP_FAULT) return a->last_err;
     if (!acq_timer_expired(&a->t_work, t) || a->img[0x12D] != 0) return FPGA_OK;
-    a->st.valid = 0;
+    a->st.valid = 0; a->ses.roll_skip_b = (uint8_t)((a->img[0x78] | a->img[0x79] | a->img[0x7A] | a->img[0x7B]) == 0);      /* R22: stock worker skips CH-B unless s[0x78] != 0 */
     if ((r = acq_session_roll_fetch(&a->ses))) {
         a->last_err = r; a->faults++; a->wf_valid = 0;
         if (a->ses.state == ACQ_FAULT) a->phase = APP_FAULT;
@@ -218,6 +218,7 @@ static int pos_adjust(uint8_t *s, int ch, int dir, int fine)
 int app_ctl_adjust(struct app *a, unsigned item, int dir)
 {
     if (!a || a->phase != APP_RUN || !a->use_trig || (dir != 1 && dir != -1)) return APP_ERR_GATED;
+    if (a->auto_st == APP_AUTO_REQUESTED || a->auto_st == APP_AUTO_RUNNING) return APP_ERR_AUTO_BUSY;
     int r = 0, epoch = 1; uint8_t *s = a->img, old[ACQ_SET_IMG]; struct ctl_hooks hk = { hk_nop, hk_b17, hk_popup, a };
     for (unsigned i = 0; i < ACQ_SET_IMG; i++) old[i] = s[i];
     switch (item) {
@@ -248,8 +249,96 @@ int app_ctl_adjust(struct app *a, unsigned item, int dir)
     if (r) { for (unsigned i = 0; i < ACQ_SET_IMG; i++) s[i] = old[i]; a->ctl_err = r; return r; }   /* a refused change leaves the image untouched (stock would clamp and show "Limit") */
     return ctl_commit(a, epoch, old);   /* on failure the image is restored from `old`: no partially applied setting */
 }
+
+/* ---- R22 native AUTO setup. Decisions come from auto_setup.c (stock 0x8000577C and its stages, Unicorn-equal); this layer only provides the hardware/timer/settings hooks.
+ * Differences from stock (all deliberate, documented in docs/V10_R22_REPORT.md): (1) non-blocking: one stage step per app_step, the blocking 0x8000A8DC(0x64) delay at entry is not
+ * reproduced (the stage timers carry the settling), (2) the stock continues into one stage step after cancel/timeout, native stops, (3) a stage step runs only when the front end
+ * has been applied (fe_ready) and, where the stock reads the display records (timebase stages, finish), only when the records belong to a capture of the CURRENT settings,
+ * (4) every step is transactional (derive + validate before anything is applied; failure restores the pre-step image), (5) hardware transfer errors fault the application. */
+static int ah_sel(void *c, unsigned ch) { struct app *a = c; int r = acq_sel_ch(a->ses.ops, &a->ses.sh, ch); if (r) a->auto_err = r; return r; }
+static int ah_ext(void *c, uint8_t *hi, uint8_t *lo) { struct app *a = c; uint32_t v = 0; int r = a->ses.ops->reg_read(0x12, &v); if (r) { a->auto_err = r; return r; } *hi = (uint8_t)(v >> 8); *lo = (uint8_t)v; return 0; }
+static int ah_ctr(void *c, uint32_t *v) { struct app *a = c; int r = a->ses.ops->reg_read(0x14, v); if (r) a->auto_err = r; return r; }
+static int ah_trg(void *c) { struct app *a = c; int r = acq_write_trigger(a->ses.ops, a->img[0x42], a->img[0x40], (int16_t)(a->img[0x48] | a->img[0x49] << 8)); if (r) a->auto_err = r; return r; }
+static void ah_ts(void *c, unsigned id, uint32_t u) { struct app *a = c; acq_timer_set(&a->at[id & 3], a->now(), u); }
+static int ah_te(void *c, unsigned id) { struct app *a = c; return acq_timer_expired(&a->at[id & 3], a->now()); }
+static void ah_rf(void *c, unsigned x) { (void)x; ((struct app *)c)->auto_dirty = 1; }
+static void ah_rec(void *c, unsigned ch, uint8_t *b4, uint8_t *b5) { struct app *a = c; const struct wf_rec *r = ch ? &a->wfb : &a->wfa; *b4 = r->stat_max; *b5 = r->stat_min; }
+static void ah_ev(void *c, unsigned ev) { ((struct app *)c)->auto_ev = (uint8_t)ev; }
+static int auto_fresh(const struct app *a) { return a->wf_valid && a->wf_epoch == a->set_epoch; }
+static void auto_hooks(struct auto_hooks *h, struct app *a)
+{
+    h->sel_ch = ah_sel; h->ext_read = ah_ext; h->counter_read = ah_ctr; h->set_trigger = ah_trg; h->timer_set = ah_ts; h->timer_expired = ah_te; h->refresh = ah_rf; h->rec_bytes = ah_rec; h->event = ah_ev; h->ctx = a;
+}
+static void auto_end_mode(struct app *a, const uint8_t *snap)
+{
+    if (a->img[1] == 4) { uint8_t cur[ACQ_SET_IMG]; (void)snap; a->img[1] = 1; a->img[0x142] = 0; for (unsigned i = 0; i < ACQ_SET_IMG; i++) cur[i] = a->img[i]; (void)ctl_commit(a, 1, cur); }
+}
+static void auto_fail(struct app *a, int r, int hw)
+{
+    a->auto_err = r; a->auto_st = APP_AUTO_FAILED;
+    if (hw) { a->last_err = r; a->faults++; a->phase = APP_FAULT; a->st.valid = 0; a->img[1] = 1; a->img[0x142] = 0; a->fe_ready = 0; a->cfg_applied = 0; acq_trig_init(&a->trig); a->img[0xEC] = 0; }   /* hardware state is NOT rolled back */
+}
+static void auto_step(struct app *a, uint32_t key)
+{
+    struct auto_hooks h; uint8_t snap[ACQ_SET_IMG]; struct auto_sb sb0 = a->asb; int r;
+    for (unsigned i = 0; i < ACQ_SET_IMG; i++) snap[i] = a->img[i];
+    a->auto_dirty = 0; a->auto_ev = 0; a->auto_err = 0; auto_hooks(&h, a);
+    r = auto_key(a->img, &a->asb, key, &a->zst, &h);
+    if (r < 0 || a->auto_err) {
+        int hw = a->auto_err != 0, e = a->auto_err ? a->auto_err : r;
+        for (unsigned i = 0; i < ACQ_SET_IMG; i++) a->img[i] = snap[i];
+        a->asb = sb0; auto_fail(a, e, hw); if (!hw) auto_end_mode(a, snap); return;
+    }
+    if (a->img[1] != snap[1] || a->auto_dirty) {
+        int diff = 0; for (unsigned i = 0; i < ACQ_SET_IMG; i++) if (a->img[i] != snap[i]) { diff = 1; break; }
+        if (diff && (r = ctl_commit(a, 1, snap))) { a->asb = sb0; auto_fail(a, r, 0); auto_end_mode(a, snap); return; }       /* validation failed: image restored, nothing applied */
+    }
+    switch (a->auto_ev) {
+    case AUTO_EV_STARTED: a->auto_st = APP_AUTO_RUNNING; break;
+    case AUTO_EV_DONE: a->auto_runs++; a->auto_st = (a->asb.flag[0] && (a->img[2] != 1 || a->asb.flag[1])) ? APP_AUTO_NO_SIGNAL : APP_AUTO_DONE; break;
+    case AUTO_EV_TIMEOUT: a->auto_st = APP_AUTO_TIMEOUT; break;
+    case AUTO_EV_CANCELLED: a->auto_st = APP_AUTO_CANCELLED; break;
+    default: break;
+    }
+}
+int app_auto_request(struct app *a, int hold)
+{
+    if (!a || a->phase != APP_RUN || !a->use_trig || !a->now) return APP_ERR_GATED;
+    if (a->auto_st == APP_AUTO_REQUESTED || a->auto_st == APP_AUTO_RUNNING) return APP_ERR_AUTO_BUSY;
+    if (a->img[1] != 1 || (a->img[0x131] & 1) || a->img[0x145]) { a->auto_st = APP_AUTO_REFUSED; return APP_ERR_AUTO_NOT_READY; }      /* native has no zoom state: AUTO refuses while s[0x145] is set */
+    a->auto_st = APP_AUTO_REQUESTED; a->auto_hold = hold ? 1 : 0; a->auto_cancel = 0; a->auto_err = 0;
+    acq_timer_set(&a->at[AUTO_TMR_TOTAL], a->now(), AUTO_TOTAL_UNITS);       /* bounds the wait for readiness with the stock AUTO total time (8 s) */
+    return 0;
+}
+int app_auto_cancel(struct app *a)
+{
+    if (!a) return APP_ERR_GATED;
+    if (a->auto_st != APP_AUTO_REQUESTED && a->auto_st != APP_AUTO_RUNNING) return APP_ERR_GATED;
+    a->auto_cancel = 1; return 0;
+}
+void app_auto_service(struct app *a)
+{
+    if (!a || (a->auto_st != APP_AUTO_REQUESTED && a->auto_st != APP_AUTO_RUNNING)) return;
+    if (a->phase != APP_RUN || !a->now) { a->auto_st = APP_AUTO_FAILED; if (a->img[1] == 4) a->img[1] = 1; a->img[0x142] = 0; return; }
+    if (a->auto_st == APP_AUTO_REQUESTED) {
+        if (a->auto_cancel) { a->auto_cancel = 0; a->auto_st = APP_AUTO_CANCELLED; return; }
+        if (acq_timer_expired(&a->at[AUTO_TMR_TOTAL], a->now())) { a->auto_st = APP_AUTO_REFUSED; return; }
+        if (a->img[1] != 1 || !a->fe_ready || !auto_fresh(a)) return;     /* hardware ready and a valid capture of the current settings are required to start */
+        a->asb.init_tb = (uint8_t)a->ram.w20;                            /* stock byte 0x8009E30C = derivation word w20 (13, or 12 with s[0x41]==1 && s[0xED]==0 && s[0xF9]==0): the AUTO start timebase index */
+        auto_step(a, a->auto_hold ? AUTO_KEY_START_HOLD : AUTO_KEY_START); return;
+    }
+    if (a->img[1] != 4) { a->auto_st = APP_AUTO_FAILED; a->auto_err = APP_ERR_CTL_LIMIT; return; }
+    if (a->auto_cancel) { a->auto_cancel = 0; auto_step(a, AUTO_KEY_CANCEL); return; }
+    if (!a->fe_ready) return;                                              /* front end must be (re)applied before the next stage reads reg 0x12 */
+    if ((a->asb.disp == AUTO_ST_TBA || a->asb.disp == AUTO_ST_TBB || a->asb.disp == AUTO_ST_FINISH) && !auto_fresh(a)) {
+        if (a->at[AUTO_TMR_TOTAL].ticks && !a->img[0x142] && acq_timer_expired(&a->at[AUTO_TMR_TOTAL], a->now())) auto_step(a, 0);   /* total time exhausted without a fresh capture: stock timeout path */
+        return;
+    }
+    auto_step(a, 0);
+}
 void app_key_event(struct app *a, uint32_t ev)
 {
+    if (a->auto_st == APP_AUTO_REQUESTED || a->auto_st == APP_AUTO_RUNNING) { if (ev == AUTO_KEY_CANCEL) (void)app_auto_cancel(a); return; }   /* stock: cancel key 0x0F; all other keys are ignored while AUTO runs (native choice, inferred) */
     int menu = (a->img[0x131] & 1) != 0;
     if (a->gen_page && app_gen_key(a, ev)) return;
     if (menu) {
@@ -267,6 +356,8 @@ void app_key_event(struct app *a, uint32_t ev)
     if (menu) return;                                                                                 /* stock ignores RUN/STOP and channel select while the menu flag is set; native: no main keys behind the menu */
     switch (ev) {                                                                                    /* main scope keys (0x80013520, 0x80013A48/0x80013F38, 0x80014280, 0x80013BA0, 0x8001C48C) */
     case 0xF: (void)app_ctl_adjust(a, CTL_RUNSTOP, 1); break;
+    case AUTO_KEY_START: (void)app_auto_request(a, 0); break;                                        /* R22: stock AUTO key code 0x0A (dispatcher 0x8000577C) */
+    case AUTO_KEY_START_HOLD: (void)app_auto_request(a, 1); break;                                   /* long press 0x8A: repeating AUTO until the next key (s[0x142]) */
     case 3: (void)app_ctl_adjust(a, CTL_SINGLE, 1); break;
     case 5: (void)app_ctl_adjust(a, CTL_CHSEL, 1); break;
     case 0x85: (void)app_ctl_adjust(a, CTL_CHMODE, 1); break;
@@ -290,7 +381,7 @@ void app_key_event(struct app *a, uint32_t ev)
 int app_step(struct app *a)
 {
     kp_service(a); app_power_poll(a);
-    if (a->phase == APP_RUN && a->use_trig) return step_trig(a);
+    if (a->phase == APP_RUN && a->use_trig) { int r0 = step_trig(a); if (r0) { if (a->auto_st == APP_AUTO_REQUESTED || a->auto_st == APP_AUTO_RUNNING) { a->auto_st = APP_AUTO_FAILED; a->auto_err = r0; if (a->img[1] == 4) a->img[1] = 1; a->img[0x142] = 0; } return r0; } app_auto_service(a); return 0; }
     if (a->phase != APP_RUN) return a->phase == APP_FAULT ? a->last_err : FPGA_OK;
     int r;
     if (!a->cfg_applied) {                       /* one-time stock apply_config sequence (0x8000F900) before the first capture */

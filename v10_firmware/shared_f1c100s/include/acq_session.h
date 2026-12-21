@@ -25,6 +25,7 @@ struct acq_session {
     struct acq_cfg cfg;
     int64_t  scale_d0;          /* s[0xD0] */
     enum acq_state state;
+    uint8_t  roll_skip_b;       /* R22: stock worker 0x8001747C fetches/measures CH-B only when s[0x78] != 0 (0x800177A8, 0x80017898, 0x800179C0): set by the caller for the roll fetch */
     int      last_err;
     uint32_t poll_us, budget_polls;   /* DEV bounds: default 1000 us x 2000 (2 s, the stock max/min constant 0x1E8480 has unknown units) */
     uint8_t *buf[2]; uint32_t cap[2];  /* buffer ownership: caller memory, written only by acq_session_capture */

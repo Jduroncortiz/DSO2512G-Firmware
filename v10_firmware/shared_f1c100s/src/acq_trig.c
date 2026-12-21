@@ -20,6 +20,11 @@ static int reg2_bit(const struct fpga_ops *o, struct acq_hw_shadow *sh, uint8_t 
     sh->reg2 = (uint8_t)((sh->reg2 & ~mask) | (uint8_t)(v << shift));
     return wr(o, ACQ_REG_CTRL2, sh->reg2);
 }
+int acq_sel_ch(const struct fpga_ops *o, struct acq_hw_shadow *sh, unsigned ch)   /* 0x8000F238(ch): reg2 bit4 <- ch, then command 0x08 */
+{
+    int r = reg2_bit(o, sh, 0x10, 4, ch ? 1u : 0u);
+    return r ? r : wr(o, ACQ_REG_CMD, 8);
+}
 static int sel_ch(const struct fpga_ops *o, struct acq_hw_shadow *sh, const uint8_t *s)   /* 0x8000F238: reg2 bit4 <- channel select, then command 0x08 */
 {
     int r = reg2_bit(o, sh, 0x10, 4, (s[0x40] && s[2]) ? 1u : 0u);

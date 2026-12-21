@@ -24,4 +24,5 @@ void acq_trig_init(struct acq_trig *t);
 /* One tick of 0x8001B314. img = settings image (updated like stock: s[0],s[0xE8],s[0xE9],s[0xEA],s[0xEC],s[0x13F],s[0x44]); set = view used for register
  * programming (re-derived from img on return); returns 0, FPGA_ERR_* or ACQ_TRIG_ERR_ROLL; *ev gets the events of this tick. */
 int acq_trig_tick(struct acq_trig *t, uint8_t *img, struct acq_settings *set, uint32_t clk_w, const struct fpga_ops *o, struct acq_hw_shadow *sh, uint32_t now, unsigned *ev);
+int acq_sel_ch(const struct fpga_ops *o, struct acq_hw_shadow *sh, unsigned ch);   /* R22: 0x8000F238 with an explicit channel argument (AUTO stages); shares the reg2 shadow with the capture machine */
 #endif

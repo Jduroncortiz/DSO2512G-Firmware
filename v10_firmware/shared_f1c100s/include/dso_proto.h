@@ -15,6 +15,7 @@ struct dso_info {
     uint8_t a_probe, b_probe, gen_en, gen_type; int32_t gen_fault; uint32_t gen_freq01, gen_duty, gen_amp;   /* R17 read-only generator status (no remote control exists) */
     uint8_t phase;                  /* 0 boot, 1 no config, 2 run, 3 fault */
     uint8_t run, mode, chmode, sel, tb_idx, a_vidx, b_vidx, a_cpl, b_cpl, trig_src, trig_sweep, trig_slope, trig_lvl, fe_ready, cal_state, roll, link_ok;
+    uint8_t auto_st, auto_stage, auto_iter, auto_hold; uint32_t auto_runs; int32_t auto_err;   /* R22 read-only AUTO status (no remote activation) */
     int32_t last_err; uint32_t frames, faults, set_epoch, a_vdiv_uv, b_vdiv_uv; int32_t a_pos, b_pos; int64_t hpos_ps; uint64_t tb_ns;
 };
 struct dso_ops {

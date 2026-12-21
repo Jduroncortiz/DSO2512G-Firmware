@@ -35,6 +35,7 @@ void app_usb_info(void *ctx, struct dso_info *o)
     o->gen_en = a->gen.cfg.enable; o->gen_type = a->gen.cfg.type; o->gen_fault = a->gen.fault; o->gen_freq01 = a->gen.cfg.freq01; o->gen_duty = a->gen.cfg.duty; o->gen_amp = a->gen.cfg.amp;
     o->phase = (uint8_t)a->phase; o->run = im[0]; o->mode = im[0]; o->chmode = im[2]; o->sel = im[0x12E]; o->tb_idx = im[0x14]; o->a_vidx = im[0x4A]; o->b_vidx = im[0x8C]; o->a_cpl = im[0x74]; o->b_cpl = im[0xB4];
     o->trig_src = im[0x40]; o->trig_sweep = im[0x41]; o->trig_slope = im[0x42]; o->trig_lvl = im[0x43]; o->fe_ready = a->fe_ready; o->cal_state = a->nvm_cal_state == NVM_CAL_RECORD_UNVERIFIED ? 1u : 0u;
+    o->auto_st = a->auto_st; o->auto_stage = a->asb.disp; o->auto_iter = a->asb.iter; o->auto_hold = a->auto_hold; o->auto_runs = a->auto_runs; o->auto_err = a->auto_err;
     o->roll = im[0xED] != 0; o->link_ok = a->link_ok != 0; o->last_err = a->last_err; o->frames = a->frames; o->faults = a->faults; o->set_epoch = a->set_epoch;
     o->a_vdiv_uv = g32(im, 0x4C); o->b_vdiv_uv = g32(im, 0x90); o->a_pos = (int32_t)g32(im, 0x50); o->b_pos = (int32_t)g32(im, 0x94); o->hpos_ps = (int64_t)g64(im, 0x20); o->tb_ns = g64(im, 0x18);
 }
