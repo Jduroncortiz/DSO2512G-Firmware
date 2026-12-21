@@ -6,7 +6,7 @@ int app_init(struct app *a, const struct fpga_ops *o)
     uint32_t v = 0; int r;
     uint8_t *p = (uint8_t *)a; for (unsigned i = 0; i < sizeof *a; i++) p[i] = 0;
     acq_session_init(&a->ses, o, a->bufA, APP_BUF, a->bufB, APP_BUF);
-    a->phase = APP_BOOT; app_gen_reset(a);
+    a->phase = APP_BOOT; a->fq_state = 3; app_gen_reset(a);
     if ((r = acq_cmd_init(o))) { a->phase = APP_FAULT; a->last_err = r; a->faults++; return r; }   /* stock 0x800155D4: fpga_cmd_init (reg1=1) right after SPI init, before settings */
     if ((r = o->reg_write(0x11, APP_LINK_TEST_WORD)) || (r = o->reg_read(0x11, &v))) { a->phase = APP_FAULT; a->last_err = r; a->faults++; return r; }
     a->link_word = v; a->link_ok = (v == APP_LINK_TEST_WORD);
@@ -268,6 +268,16 @@ static int roll_service(struct app *a)
     if (a->on_capture) a->on_capture(a->on_capture_ctx, a);
     return FPGA_OK;
 }
+void app_freq_poll(struct app *a)
+{
+    uint32_t v, c, g; uint64_t out;
+    if (!a || !a->ses.ops || !a->ses.ops->reg_read || a->img[0] != 1) return;
+    a->fq_polls++;
+    if (a->ses.ops->reg_read(0x0F, &v)) { a->fq_state = 3; return; }
+    if (v & 8u) { a->fq_state = FQ_BUSY; return; }                                          /* stock: bit 3 set -> return 0 */
+    if (a->ses.ops->reg_read(0x18, &c) || a->ses.ops->reg_read(0x19, &g)) { a->fq_state = 3; return; }     /* read errors do not fault the acquisition: reads only, report UNAVAILABLE */
+    a->fq_cnt = c; a->fq_gate = g; a->fq_state = (uint8_t)fq_convert(c, g, &out); if (a->fq_state == FQ_VALID) a->fq_raw = out;
+}
 static int step_trig(struct app *a)
 {
     unsigned ev = 0; int r;
@@ -283,7 +293,7 @@ static int step_trig(struct app *a)
         if (a->img[0xEF] == 1 && a->img[0xED] == 0) { r = fast_capture(a); a->st.valid = 0; a->nom.valid = 0; a->td_err = -1; }   /* R23: resampled path; native raw-sample statistics are not computed on resampled data */
         else { a->fi_valid = 0; r = acq_session_capture(&a->ses); }
         if (r) { a->last_err = r; a->faults++; a->st.valid = 0; a->wf_valid = 0; if (a->ses.state == ACQ_FAULT) a->phase = APP_FAULT; return r; }
-        a->frames++; if (!a->fi_valid) stats(a); (void)build_waveform(a, 0); if (a->phase == APP_FAULT) return a->last_err; (void)build_zoom(a); if (a->phase == APP_FAULT) return a->last_err; stock_meas(a);
+        a->frames++; if (!a->fi_valid) stats(a); (void)build_waveform(a, 0); if (a->phase == APP_FAULT) return a->last_err; (void)build_zoom(a); if (a->phase == APP_FAULT) return a->last_err; stock_meas(a); app_freq_poll(a);
         if (a->on_capture) a->on_capture(a->on_capture_ctx, a);
     }
     return FPGA_OK;

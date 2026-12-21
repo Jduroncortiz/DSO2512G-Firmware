@@ -7,6 +7,7 @@
 #define V10_APP_H
 #include "fast_interp.h"
 #include "norm_src.h"
+#include "freq_cnt.h"
 #include "acq_session.h"
 #include "meas_acc.h"
 #include "acq_settings.h"
@@ -42,7 +43,7 @@ struct app {
     uint32_t frames, faults;
     struct app_raw_stats st;
     struct app_stock_meas sm[2]; uint32_t sm_epoch;
-    uint8_t nsbuf[2][NS_MAX_COUNT]; uint8_t ns_valid; struct wf_rec zwfa, zwfb; struct fi_work zfw; uint8_t zoom_valid, zoom_src; int zoom_err; uint32_t zoom_epoch, zoom_frames;   /* R23 zoom second view (stock builder 0x80022278, records 0x801B2F2C/0x801B33E2); src 1 envelope, 3 resampled */
+    uint8_t nsbuf[2][NS_MAX_COUNT]; uint8_t ns_valid; uint8_t fq_state; uint32_t fq_cnt, fq_gate, fq_polls; uint64_t fq_raw; struct wf_rec zwfa, zwfb; struct fi_work zfw; uint8_t zoom_valid, zoom_src; int zoom_err; uint32_t zoom_epoch, zoom_frames;   /* R23 zoom second view (stock builder 0x80022278, records 0x801B2F2C/0x801B33E2); src 1 envelope, 3 resampled */
     struct fi_work fw; struct fi_state fst; uint8_t fi_valid; int fi_err; uint32_t fi_epoch, fi_runs;   /* R23 fast-timebase (s[0xEF]==1): RESAMPLED display columns fw.outa/outb[0..299]; never raw samples */
     struct meas_nom nom; struct meas_td td; int td_err;   /* R14: NOMINAL (stock default scale, unvalidated) voltages and independent period/duty of the CH-A capture */
     uint8_t img[ACQ_SET_IMG];       /* settings image (R10): flash blob when valid, else stock default constants */
@@ -83,6 +84,7 @@ void app_set_keys(struct app *a, const struct kp_hw *h);        /* enable key sc
 #define APP_ERR_AUTO_BUSY (-62)        /* R22: settings controls are refused while AUTO runs (stock earlier key handlers do not run in s[1]==4: inferred) */
 #define APP_ERR_AUTO_NOT_READY (-63)   /* R22: AUTO refused: hardware not ready / no current valid capture / menu or zoom active */
 int  app_auto_request(struct app *a, int hold);      /* physical key 0x0A (hold = 0) or long press 0x8A (hold = 1); asynchronous: progress in app_step */
+void app_freq_poll(struct app *a);                  /* R24: read-only counter read-out (regs 0x0F, 0x18, 0x19), once per capture while RUN (stock 0x8000F3F0 caller 0x80010198 requires s[0]==1) */
 int  app_zoom_key(struct app *a);                   /* R23: stock zoom key 0x8D via the shared settings transaction (APP_ERR_GATED while AUTO runs / outside RUN) */
 int  app_auto_cancel(struct app *a);                 /* stock cancel key 0x0F while AUTO runs */
 void app_auto_service(struct app *a);                /* one bounded step; called from app_step */

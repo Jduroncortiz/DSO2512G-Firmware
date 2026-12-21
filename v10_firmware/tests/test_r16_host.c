@@ -259,6 +259,13 @@ static void t_proto(void)
     /* R23: resampled (fast-timebase) captures: display columns and stock-engine measurements are exported with explicit provenance, raw samples never */
     sc.slot[sc.latest].interp = 1; g_info.interp = 1;
     send("#WAV3,1\n"); CK(!strcmp(txo, "#ERR,UNAVAILABLE,INTERPRAW\n"));
+    /* R24: #FREQ? is read-only; the unit of RAW is not established and is never presented as Hz; LIMIT in #STATUS */
+    g_info.fq_state = 1; g_info.fq_cnt = 5; g_info.fq_gate = 7; g_info.fq_polls = 2; g_info.fq_raw = 123456789ull; send("#FREQ?\n");
+    CK(!strncmp(txo, "#OK,FREQ,READONLY=1,SRC=FPGA-REG18-19,STATE=VALID,COUNTER=5,TIMECNT=7,POLLS=2,RAW=123456789,UNIT=UNKNOWN,VALIDATED=0", 108));
+    g_info.fq_state = 0; send("#FREQ?\n"); CK(strstr(txo, "STATE=BUSY") && !strstr(txo, "RAW="));
+    g_info.fq_state = 3; send("#FREQ?\n"); CK(strstr(txo, "STATE=UNAVAILABLE") != 0);
+    g_info.limit = 1; send("#STATUS\n"); CK(strstr(txo, ",LIMIT=1") != 0); g_info.limit = 0; send("#STATUS\n"); CK(!strstr(txo, "LIMIT"));
+    send("#FREQ,1\n"); CK(strstr(txo, "#ERR") != 0);
     send("#WAV2,1\n"); CK(!strncmp(txo, "#OK,", 4) && txn == 3047);
     send("#MEAS,A\n"); CK(strstr(txo, "#OK,MEAS,A,") && strstr(txo, ",BASIS=RESAMPLED"));
     send("#STATUS\n"); CK(strstr(txo, ",INTERP=1"));

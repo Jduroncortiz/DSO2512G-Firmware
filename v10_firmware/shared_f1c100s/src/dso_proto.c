@@ -153,6 +153,14 @@ static void cmd_auto(struct dso_proto *p)
     ws(&o, "#OK,AUTO,READONLY=1,STATE="); ws(&o, ST[in.auto_st < 9u ? in.auto_st : 7u]); ws(&o, ",STAGE="); ws(&o, in.auto_st == 2u && in.auto_stage < 6u ? SG[in.auto_stage] : "NA");
     wk(&o, ",ITER=", in.auto_iter); wk(&o, ",HOLD=", in.auto_hold); wk(&o, ",RUNS=", in.auto_runs); wki(&o, ",ERR=", in.auto_err); ws(&o, ",REMOTE=DENIED,VALIDATED=0\n"); text_done(p, &o);
 }
+static void cmd_freq(struct dso_proto *p)
+{
+    static const char *const st[4] = { "BUSY", "VALID", "INVALID", "UNAVAILABLE" };
+    struct dso_info in; struct w o = { p->buf, p->buf + DSO_BUF, 0 }; p->ops->info(p->ops->ctx, &in);
+    ws(&o, "#OK,FREQ,READONLY=1,SRC=FPGA-REG18-19,STATE="); ws(&o, st[in.fq_state & 3u]); wk(&o, ",COUNTER=", in.fq_cnt); wk(&o, ",TIMECNT=", in.fq_gate); wk(&o, ",POLLS=", in.fq_polls);
+    if (in.fq_state == 1) wk(&o, ",RAW=", in.fq_raw);
+    ws(&o, ",UNIT=UNKNOWN,VALIDATED=0\n"); text_done(p, &o);       /* reference clock and unit of RAW are not established (stock prints only RAW/1000): never presented as Hz */
+}
 static void cmd_gen(struct dso_proto *p)
 {
     struct dso_info in; struct w o = { p->buf, p->buf + DSO_BUF, 0 }; p->ops->info(p->ops->ctx, &in);
@@ -172,10 +180,11 @@ static void handle(struct dso_proto *p, char *l)
     if (*c == ',') { *c = 0; a1 = c + 1; for (c = a1; *c && *c != ','; c++) { } if (*c == ',') { *c = 0; a2 = c + 1; } }
     p->n_cmd++;
     if (eq(l, "#VER") && !a1) { reply(p, "#OK,V10-NATIVE R16 PROTO=2 EXPERIMENTAL\n"); return; }          /* distinct from the modified-stock string "V2.0.5-III G3-USB-0.2 EXPERIMENTAL" */
-    if (eq(l, "#CAPS") && !a1) { reply(p, "#OK,CAPS,PROTO=2,FW=V10-NATIVE-R16,CMDS=VER|CAPS|STATUS|AUTO?|SET?|MEAS|WAV2|WAV3|FREEZE|UNFREEZE|KEY|RUN|STOP|SINGLE|TB|CHSEL|CHMODE|RANGE|POS|CPL|TRIG|HPOS,WAV3=1,WAV2=1,ROLL=WAV2|MEAS,ROLLRAW=0,ENC=U8OFF128,MAXCNT=3000,UNSUPPORTED=MODE|MEM|FLASH|FPGA|CAL|RAWROLL\n"); return; }
+    if (eq(l, "#CAPS") && !a1) { reply(p, "#OK,CAPS,PROTO=2,FW=V10-NATIVE-R16,CMDS=VER|CAPS|STATUS|FREQ?|AUTO?|SET?|MEAS|WAV2|WAV3|FREEZE|UNFREEZE|KEY|RUN|STOP|SINGLE|TB|CHSEL|CHMODE|RANGE|POS|CPL|TRIG|HPOS,WAV3=1,WAV2=1,ROLL=WAV2|MEAS,ROLLRAW=0,ENC=U8OFF128,MAXCNT=3000,UNSUPPORTED=MODE|MEM|FLASH|FPGA|CAL|RAWROLL\n"); return; }
     if (eq(l, "#STATUS") && !a1) { cmd_status(p); return; }
     if (eq(l, "#AUTO?") && !a1) { cmd_auto(p); return; }
     if (eq(l, "#AUTO")) { reply(p, "#ERR,DENIED\n"); return; }          /* R22: AUTO is local-key only */
+    if (eq(l, "#FREQ?") && !a1) { cmd_freq(p); return; }
     if (eq(l, "#GEN?") && !a1) { cmd_gen(p); return; }
     if (eq(l, "#GEN")) { reply(p, "#ERR,DENIED\n"); return; }                /* no remote generator control in R17 */
     if (eq(l, "#SET?") && !a1) { cmd_set(p); return; }
