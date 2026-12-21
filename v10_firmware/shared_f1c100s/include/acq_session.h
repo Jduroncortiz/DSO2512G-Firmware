@@ -34,6 +34,7 @@ struct acq_session {
 };
 void acq_session_init(struct acq_session *s, const struct fpga_ops *o, uint8_t *bufA, uint32_t capA, uint8_t *bufB, uint32_t capB);
 int  acq_session_set_cfg(struct acq_session *s, const struct acq_cfg *c, int64_t scale_d0);   /* validates the float path; state READY */
+int  acq_session_norm_fetch(struct acq_session *s, uint8_t *dst, uint32_t start, uint32_t count, unsigned chan, uint32_t param);   /* R24: stock display re-fetch 0x8000F7DC (0x8001C42C path): one read with decimation param; rec/state untouched except FAULT on error */
 int  acq_session_capture(struct acq_session *s);                       /* one full cycle; on error: disarm, state FAULT, rec.valid=0 */
 /* R21: stock roll-step worker fetch (0x8001747C with s[0xED]!=0, s[0xEE]==0 or the filled roll window): ring start = clamp(head-tail) in roll, count/param from the stock plan,
  * ONE fpga_sample_read per channel and nothing else (no setup_capture, no status wait, no trigger position - the stock worker issues none; the envelope read-out of the same

@@ -100,6 +100,15 @@ int acq_session_fast_fetch(struct acq_session *s, uint8_t *dst, uint32_t start, 
     if ((r = fpga_sample_read(s->ops, &s->sh.reg2, &rq))) return fail(s, r);
     return FPGA_OK;
 }
+int acq_session_norm_fetch(struct acq_session *s, uint8_t *dst, uint32_t start, uint32_t count, unsigned chan, uint32_t param)
+{
+    struct fpga_sample_req rq; int r;
+    if (!s || !s->ops || !dst) return FPGA_ERR_RANGE;
+    if (s->state != ACQ_READY) return FPGA_ERR_STATE;
+    rq.dst = dst; rq.start = start; rq.count = count; rq.single = (uint8_t)(s->cfg.chb_enable == 1 && chan == 0); rq.chb_enable = s->cfg.chb_enable == 1; rq.param = param;
+    if ((r = fpga_sample_read(s->ops, &s->sh.reg2, &rq))) return fail(s, r);
+    return FPGA_OK;
+}
 void acq_session_fast_end(struct acq_session *s, int ok)
 {
     if (!s || s->state != ACQ_CAPTURING) return;

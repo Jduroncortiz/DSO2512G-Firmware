@@ -109,6 +109,21 @@ int app_set_mode(struct app *a, unsigned mode)
     a->img[0] = (uint8_t)mode; a->img[0xE8] = 1; a->set.cfg.mode = (uint8_t)mode;
     return FPGA_OK;
 }
+/* R24: stock normal-sample display source (0x8001C42C -> 0x80010720, s[0xEF]==0): ring re-fetch with the stock decimation parameter, then the SAME column builder as every other buffer source.
+ * The fetch does not touch the retained acquisition (rec) and runs only while the session is READY; hardware errors fault the session like every transfer. */
+static int norm_cols(struct app *a, const uint8_t *img, struct wf_win *w, struct wf_rec *ra, struct wf_rec *rb)
+{
+    struct ns_cfg c; struct ns_plan pl; int r; const unsigned chb = img[2] == 1;
+    c.s38 = (int64_t)rd64i(img + 0x38); c.head = a->ses.cfg.ring_head; c.size = a->ses.cfg.ring_size; c.chmode = img[2]; c.fm_bits = rdw(img + 0xE4);
+    if ((r = ns_plan_make(&c, &pl))) return r;
+    if (pl.count > NS_MAX_COUNT) return APP_ERR_ZOOMSRC;                               /* larger than the native buffer: refuse, never truncate */
+    if ((r = acq_session_norm_fetch(&a->ses, a->nsbuf[0], (uint32_t)pl.start, pl.count, 0, pl.param))) return r;
+    if (chb && (r = acq_session_norm_fetch(&a->ses, a->nsbuf[1], (uint32_t)pl.start, pl.count, 1, pl.param))) return r;
+    w->chb = chb;
+    if ((r = wf_cols_from_buffer(w, a->nsbuf[0], pl.count, ra))) return r;
+    if (chb && (r = wf_cols_from_buffer(w, a->nsbuf[1], pl.count, rb))) return r;
+    return 0;
+}
 /* R13: display records from the CURRENT valid acquisition. Source choice follows stock 0x80012200/0x800222A0: s[0xEF]==0 && s[0xF4]==0 -> hardware max/min read-out
  * (also used for roll mode, whose partial window s[0xE0]..s[0xE2] only the read-out supports: inference), else decimation of the sample buffers. Any failure clears wf_valid. */
 static int build_waveform(struct app *a, int envelope_only)
@@ -130,6 +145,10 @@ static int build_waveform(struct app *a, int envelope_only)
         if ((r = wf_cols_from_buffer(&w, a->fw.outa, FI_COLS, &a->wfa))) return a->wf_err = r;
         if (w.chb && (r = wf_cols_from_buffer(&w, a->fw.outb, FI_COLS, &a->wfb))) return a->wf_err = r;
         a->wf_src = 3; w.chb = s[2] != 0;
+    } else if (s[0xEF] == 0 && s[0xF4] == 1 && s[0xED] == 0 && a->ses.state == ACQ_READY) {      /* R24: stock builder 0x80007DF8 -> 0x8001C42C re-fetches the display window */
+        r = norm_cols(a, s, &w, &a->wfa, &a->wfb);
+        if (r) { a->wf_err = r; if (a->ses.state == ACQ_FAULT) { a->last_err = r; a->faults++; a->st.valid = 0; a->phase = APP_FAULT; } return r; }
+        a->wf_src = 4; w.chb = s[2] != 0;
     } else if (s[0xEF] == 1) {
         return a->wf_err = WF_ERR_ROLLSRC;                       /* fast-timebase configuration without a valid resampled capture: never fall back to the plain sample decimation */
     } else {
@@ -200,6 +219,10 @@ static int build_zoom(struct app *a)
         if ((r = wf_cols_from_buffer(&w, a->zfw.outa, FI_COLS, &a->zwfa))) return a->zoom_err = r;
         if (w.chb && (r = wf_cols_from_buffer(&w, a->zfw.outb, FI_COLS, &a->zwfb))) return a->zoom_err = r;
         a->zoom_src = 3; w.chb = zi[2] != 0;
+    } else if (zi[0xEF] == 0 && zi[0xF4] == 1) {                                          /* R24: normal-sample source for the second view */
+        r = norm_cols(a, zi, &w, &a->zwfa, &a->zwfb);
+        if (r) { a->zoom_err = r; if (a->ses.state == ACQ_FAULT) { a->last_err = r; a->faults++; a->phase = APP_FAULT; } return r; }
+        a->zoom_src = 4; w.chb = zi[2] != 0;
     } else return a->zoom_err = APP_ERR_ZOOMSRC;
     wf_rows(&w, &a->zwfa); if (w.chb) wf_rows(&w, &a->zwfb);
     a->zoom_valid = 1; a->zoom_epoch = a->set_epoch; a->zoom_frames++;

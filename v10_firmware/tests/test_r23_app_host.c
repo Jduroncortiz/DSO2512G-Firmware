@@ -115,6 +115,13 @@ int main(void)
       CK(app_ctl_adjust(&a, CTL_RUNSTOP, 1) == 0 && a.img[0] == 1);                                         /* RUN re-establishes acquisition */
       for (unsigned i = 0; i < 4000 && a.fi_runs == runs + 1; i++) (void)app_step(&a);
       CK(a.fi_runs >= runs + 2 && a.img[0] == 1); }
+    /* ---- J) R24: normal-sample display source (s[0xEF]==0 && s[0xF4]==1): ring re-fetch through norm_src, retained acquisition untouched ---- */
+    CK(fresh(&a) == 0); { int f4 = 0; for (unsigned i = 0; i < 60 && !f4; i++) { if (a.img[0xEF] == 0 && a.img[0xF4] == 1) f4 = 1; else (void)app_ctl_adjust(&a, CTL_TIMEBASE, i < 30 ? 1 : -1); } CK(f4 || (a.img[0xEF] == 0 && a.img[0xF4] == 1)); }
+    if (a.img[0xEF] == 0 && a.img[0xF4] == 1) {
+        int before = nbr; CK(warm(&a, 4000) && a.wf_src == 4 && a.fi_valid == 0);
+        CK(nbr > before && a.ses.rec.valid == 1 && a.ses.rec.interp == 0);                           /* display re-fetch happened; the raw capture stays the retained acquisition */
+        CK(app_usb_init(&u, &a, now) == 0); app_usb_publish(&u, &a); app_usb_info(&u, &in); CK(in.interp == 0);
+    }
     printf("R23 fast-timebase app: %d checks, %d failures\n", checks, fails);
     return fails != 0;
 }

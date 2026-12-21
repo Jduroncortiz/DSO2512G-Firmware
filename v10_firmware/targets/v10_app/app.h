@@ -6,6 +6,7 @@
 #ifndef V10_APP_H
 #define V10_APP_H
 #include "fast_interp.h"
+#include "norm_src.h"
 #include "acq_session.h"
 #include "meas_acc.h"
 #include "acq_settings.h"
@@ -40,7 +41,7 @@ struct app {
     uint32_t frames, faults;
     struct app_raw_stats st;
     struct app_stock_meas sm[2]; uint32_t sm_epoch;
-    struct wf_rec zwfa, zwfb; struct fi_work zfw; uint8_t zoom_valid, zoom_src; int zoom_err; uint32_t zoom_epoch, zoom_frames;   /* R23 zoom second view (stock builder 0x80022278, records 0x801B2F2C/0x801B33E2); src 1 envelope, 3 resampled */
+    uint8_t nsbuf[2][NS_MAX_COUNT]; uint8_t ns_valid; struct wf_rec zwfa, zwfb; struct fi_work zfw; uint8_t zoom_valid, zoom_src; int zoom_err; uint32_t zoom_epoch, zoom_frames;   /* R23 zoom second view (stock builder 0x80022278, records 0x801B2F2C/0x801B33E2); src 1 envelope, 3 resampled */
     struct fi_work fw; struct fi_state fst; uint8_t fi_valid; int fi_err; uint32_t fi_epoch, fi_runs;   /* R23 fast-timebase (s[0xEF]==1): RESAMPLED display columns fw.outa/outb[0..299]; never raw samples */
     struct meas_nom nom; struct meas_td td; int td_err;   /* R14: NOMINAL (stock default scale, unvalidated) voltages and independent period/duty of the CH-A capture */
     uint8_t img[ACQ_SET_IMG];       /* settings image (R10): flash blob when valid, else stock default constants */
