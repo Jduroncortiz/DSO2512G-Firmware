@@ -18,6 +18,7 @@ struct acq_capture {
     uint8_t  valid;
     uint8_t  roll;       /* R21: 1 = produced by the roll-step worker fetch (no setup/wait/trigger-position, stock 0x8001747C roll path) */
     uint8_t  partial;    /* R21: roll window not yet full (s[0xE0] != 0): fewer than 300 display columns are covered */
+    uint8_t  interp;     /* R23: capture produced by the fast-timebase path (s[0xEF]==1): ring bytes were fetched by acq_session_fast_fetch and resampled elsewhere; rec.valid stays 0 (no raw sample buffer is published) */
 };
 struct acq_session {
     const struct fpga_ops *ops;
@@ -39,6 +40,11 @@ int  acq_session_capture(struct acq_session *s);                       /* one fu
  * display pass has already configured the read address). Output replaces the session buffers only when every transfer succeeded. Gate: cfg.flag_ed != 0 and cfg.mode != 2 and win_first <= win_last. */
 int  acq_roll_fetch_plan(const struct acq_cfg *c, int64_t scale_d0, int32_t *start, struct acq_plan *pl);   /* pure: -1 on invalid geometry */
 int  acq_session_roll_fetch(struct acq_session *s);
+/* R23 fast-timebase (s[0xEF]==1) fetch primitives: the stock driver 0x8001331C fetches contiguous ring bytes (decimation parameter 1) with 0x8000F7DC and no setup/wait. begin: READY -> CAPTURING, rec.valid=0;
+ * fetch: ONE fpga_sample_read (error -> disarm + FAULT, like every other session transfer); end: success -> READY, rec.seq++, rec.interp=1, rec.valid stays 0 (samples are NOT a raw capture). */
+int  acq_session_fast_begin(struct acq_session *s);
+int  acq_session_fast_fetch(struct acq_session *s, uint8_t *dst, uint32_t start, uint32_t count, unsigned chan);
+void acq_session_fast_end(struct acq_session *s, int ok);
 int  acq_session_clear_fault(struct acq_session *s);                   /* FAULT -> READY (config retained) */
 const uint8_t *acq_session_samples(const struct acq_session *s, unsigned ch, uint32_t *n);   /* NULL unless rec.valid */
 int  acq_read_maxmin(struct acq_session *s, uint8_t *pass0, uint8_t *pass1);   /* 0x80011B34 raw readout: 2 passes of 2*n bytes (n<=500) */

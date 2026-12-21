@@ -67,6 +67,7 @@ static void cmd_wave3(struct dso_proto *p, const char *a1, const char *a2)
     if (in.phase == 3) { reply(p, "#ERR,UNAVAILABLE,FAULT\n"); return; }
     if (in.roll) { reply(p, "#ERR,UNAVAILABLE,ROLL\n"); return; }
     if (!(s = dso_snap_acquire(p->snaps))) { reply(p, "#ERR,UNAVAILABLE,NODATA\n"); return; }
+    if (s->interp) { dso_snap_release(p->snaps); reply(p, "#ERR,UNAVAILABLE,INTERPRAW\n"); return; }   /* R23: resampled display columns are never exported as raw ADC samples */
     if (s->roll) { dso_snap_release(p->snaps); reply(p, "#ERR,UNAVAILABLE,ROLLRAW\n"); return; }   /* R21: roll samples are not exported raw (ring-to-window alignment not validated) */
     if (s->count < 1u || s->count > SNAP_MAX) { dso_snap_release(p->snaps); reply(p, "#ERR,UNAVAILABLE,COUNT\n"); return; }
     p->exp_seq++;
@@ -113,7 +114,7 @@ static void cmd_meas(struct dso_proto *p, const char *a1)
     if (!(s->mask & (1u << ch))) { dso_snap_release(p->snaps); reply(p, "#ERR,UNAVAILABLE,NOCH\n"); return; }
     m = &s->m[ch];
     ws(&o, "#OK,MEAS,"); wc(&o, ch ? 'B' : 'A'); wk(&o, ",CAP=", s->acq_seq); ws(&o, ",STATE="); ws(&o, state_name(&in, s, p->snaps->next_id - 1u)); wk(&o, ",ROLL=", s->roll ? 1u : 0u); wk(&o, ",PARTIAL=", s->partial ? 1u : 0u);
-    ws(&o, ",SRC=STOCKENGINE,UNIT=UV,SCALE=NOMINAL"); ws(&o, s->cal_state == 1 ? ",CAL=REC-UNVERIFIED" : ",CAL=STOCKDEFAULT"); wk(&o, ",VALID=", m->valid ? 1u : 0u);
+    ws(&o, ",SRC=STOCKENGINE,UNIT=UV,SCALE=NOMINAL"); if (s->interp) ws(&o, ",BASIS=RESAMPLED"); ws(&o, s->cal_state == 1 ? ",CAL=REC-UNVERIFIED" : ",CAL=STOCKDEFAULT"); wk(&o, ",VALID=", m->valid ? 1u : 0u);
     if (m->valid) {
         wki(&o, ",PP=", m->v.pp); wki(&o, ",MAX=", m->v.max); wki(&o, ",MIN=", m->v.min); wki(&o, ",AVG=", m->v.avg); wki(&o, ",RMS=", m->v.rms); wki(&o, ",TOP=", m->tb.top); wki(&o, ",BASE=", m->tb.base);
         if (m->tim) { ws(&o, ",TIMING=NOMINAL"); wki(&o, ",FREQ_UHZ=", m->fq.freq); wki(&o, ",PER_PS=", m->fq.period); wki(&o, ",THI_PS=", m->fq.t_hi); wki(&o, ",TLO_PS=", m->fq.t_lo); wk(&o, ",DUTY_PM=", m->fq.duty_hi); wk(&o, ",PAIRS=", m->fq.pairs); }
@@ -139,7 +140,7 @@ static void cmd_status(struct dso_proto *p)
     p->ops->info(p->ops->ctx, &in);
     ws(&o, "#OK,STATUS,PHASE="); ws(&o, in.phase == 2 ? "RUN" : in.phase == 3 ? "FAULT" : in.phase == 1 ? "NOCONFIG" : "BOOT");
     wk(&o, ",RUN=", in.run); wk(&o, ",FE=", in.fe_ready); wki(&o, ",ERR=", in.last_err); wk(&o, ",FRAMES=", in.frames); wk(&o, ",FAULTS=", in.faults);
-    wk(&o, ",SNAP=", id); wk(&o, ",FROZEN=", p->snaps->pinned >= 0 ? 1u : 0u); wk(&o, ",ROLL=", in.roll); wk(&o, ",LINK=", in.link_ok); wk(&o, ",BAT=", in.bat_valid ? in.bat_bar : 0u); wk(&o, ",BATLOW=", in.bat_low); wk(&o, ",AUTOOFF=", in.autooff_due); ws(&o, "\n"); text_done(p, &o);
+    wk(&o, ",SNAP=", id); wk(&o, ",FROZEN=", p->snaps->pinned >= 0 ? 1u : 0u); wk(&o, ",ROLL=", in.roll); wk(&o, ",LINK=", in.link_ok); wk(&o, ",BAT=", in.bat_valid ? in.bat_bar : 0u); wk(&o, ",BATLOW=", in.bat_low); wk(&o, ",AUTOOFF=", in.autooff_due); if (in.interp) ws(&o, ",INTERP=1"); ws(&o, "\n"); text_done(p, &o);
 }
 static void cmd_auto(struct dso_proto *p)
 {

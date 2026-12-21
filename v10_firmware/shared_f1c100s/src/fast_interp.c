@@ -1,6 +1,6 @@
 #include "fast_interp.h"
 extern const int16_t fi_interp_tab_b[775] __attribute__((weak));   /* stock 0x8002BFB6, generated locally */
-int fi_table_b_present(void) { return &fi_interp_tab_b[0] != 0; }
+int fi_table_b_present(void) { const int16_t *volatile p = fi_interp_tab_b; return p != 0; }   /* weak symbol: null when the stock-derived table was not generated */
 static const uint32_t ladder[8] = { 200000, 125000, 100000, 50000, 40000, 25000, 20000, 12500 };
 static const uint16_t cnt[8]    = { 15, 24, 30, 60, 75, 120, 150, 240 };   /* stock 0x8002BBA4 (u16, stride 4) */
 int fi_geometry(uint32_t ns, uint32_t *u, uint32_t *base)

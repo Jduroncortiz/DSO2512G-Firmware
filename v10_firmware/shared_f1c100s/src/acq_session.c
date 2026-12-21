@@ -51,7 +51,7 @@ int acq_session_capture(struct acq_session *s)
         rq.chb_enable = c->chb_enable == 1; rq.param = pl.param;
         if ((r = fpga_sample_read(s->ops, &s->sh.reg2, &rq))) return fail(s, r);
     }
-    s->rec.seq++; s->rec.roll = s->rec.partial = 0; s->rec.trig_pos = tp; s->rec.count = pl.count; s->rec.param = pl.param; s->rec.chb = c->chb_enable == 1; s->rec.valid = 1;
+    s->rec.seq++; s->rec.roll = s->rec.partial = 0; s->rec.interp = 0; s->rec.trig_pos = tp; s->rec.count = pl.count; s->rec.param = pl.param; s->rec.chb = c->chb_enable == 1; s->rec.valid = 1;
     s->state = ACQ_READY;
     return FPGA_OK;
 }
@@ -81,9 +81,30 @@ int acq_session_roll_fetch(struct acq_session *s)
         rq.chb_enable = c->chb_enable == 1; rq.param = pl.param;
         if ((r = fpga_sample_read(s->ops, &s->sh.reg2, &rq))) return fail(s, r);
     }
-    s->rec.seq++; s->rec.count = pl.count; s->rec.param = pl.param; s->rec.chb = c->chb_enable == 1 && !s->roll_skip_b; s->rec.roll = 1; s->rec.partial = c->win_first != 0; s->rec.valid = 1;
+    s->rec.seq++; s->rec.count = pl.count; s->rec.param = pl.param; s->rec.chb = c->chb_enable == 1 && !s->roll_skip_b; s->rec.roll = 1; s->rec.interp = 0; s->rec.partial = c->win_first != 0; s->rec.valid = 1;
     s->state = ACQ_READY;
     return FPGA_OK;
+}
+int acq_session_fast_begin(struct acq_session *s)
+{
+    if (!s || !s->ops) return FPGA_ERR_RANGE;
+    if (s->state == ACQ_NO_CONFIG) return ACQ_ERR_NOCFG;
+    if (s->state != ACQ_READY) return FPGA_ERR_STATE;
+    s->state = ACQ_CAPTURING; s->rec.valid = 0; s->rec.interp = 0; return FPGA_OK;
+}
+int acq_session_fast_fetch(struct acq_session *s, uint8_t *dst, uint32_t start, uint32_t count, unsigned chan)
+{
+    struct fpga_sample_req rq; int r;
+    if (!s || s->state != ACQ_CAPTURING || !dst) return FPGA_ERR_STATE;
+    rq.dst = dst; rq.start = start; rq.count = count; rq.single = (uint8_t)(s->cfg.chb_enable == 1 && chan == 0); rq.chb_enable = s->cfg.chb_enable == 1; rq.param = 1;
+    if ((r = fpga_sample_read(s->ops, &s->sh.reg2, &rq))) return fail(s, r);
+    return FPGA_OK;
+}
+void acq_session_fast_end(struct acq_session *s, int ok)
+{
+    if (!s || s->state != ACQ_CAPTURING) return;
+    if (ok) { s->rec.seq++; s->rec.roll = s->rec.partial = 0; s->rec.interp = 1; s->rec.valid = 0; s->state = ACQ_READY; }
+    else s->state = ACQ_READY;                                     /* validation/geometry refusal: no hardware error, nothing published */
 }
 int acq_session_clear_fault(struct acq_session *s)
 {

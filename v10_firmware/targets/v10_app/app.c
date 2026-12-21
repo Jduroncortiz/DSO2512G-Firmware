@@ -62,14 +62,16 @@ static void stock_meas(struct app *a)
 {
     for (unsigned ch = 0; ch < 2; ch++) {
         struct app_stock_meas *m = &a->sm[ch]; uint32_t n = 0; const uint8_t *d = acq_session_samples(&a->ses, ch, &n); const struct wf_rec *r = ch ? &a->wfb : &a->wfa;
+        unsigned fast = a->fi_valid && a->fi_epoch == a->set_epoch && a->img[0xEF] == 1;
+        if (fast) { d = ch ? (a->img[2] == 1 ? a->fw.outb : 0) : a->fw.outa; n = FI_COLS; }   /* stock ef==1 worker 0x800176B4: engines run on the 300-sample resampled buffer */
         const unsigned vo = ch ? 0x90 : 0x4C, po = ch ? (a->img[0] ? 0x98 : 0xC0) : (a->img[0] ? 0x58 : 0x80), go = ch ? 0xBC : 0x7C;
-        m->valid = m->tim = 0;
+        m->valid = m->tim = 0; m->interp = (uint8_t)fast;
         if (!d || !n || n > APP_BUF || !a->wf_valid) continue;
         { int32_t vd = (int32_t)(uint32_t)rd64i(a->img + vo); int64_t pos = (int64_t)rd64i(a->img + po); uint16_t g = (uint16_t)(a->img[go] | a->img[go + 1] << 8);
           meas_stock_volts_n(d, n, r->stat_max, r->stat_min, vd, pos, g, &m->v);
           meas_stock_topbase(d, n, m->v.raw_max, m->v.raw_min, r->stat_max, r->stat_min, vd, pos, g, &m->tb);
           { uint32_t win = (uint32_t)a->ses.cfg.win_last - (uint32_t)a->ses.cfg.win_first + 1u;
-            if (a->ses.cfg.win_last >= a->ses.cfg.win_first && win) { uint32_t g14 = 25000u * n / win; if (!a->ses.rec.partial) { meas_stock_freq(d, n, m->v.raw_max, m->v.raw_min, r->stat_max, r->stat_min, a->img[1], a->img[0x14], rd64i(a->img + 0x18), g14, &m->fq); m->tim = 1; } } } }
+            if (a->ses.cfg.win_last >= a->ses.cfg.win_first && win) { uint32_t g14 = fast ? 25000u : 25000u * n / win; if (!a->ses.rec.partial) { meas_stock_freq(d, n, m->v.raw_max, m->v.raw_min, r->stat_max, r->stat_min, a->img[1], a->img[0x14], rd64i(a->img + 0x18), g14, &m->fq); m->tim = 1; } } } }
         m->valid = 1;
     }
     a->sm_epoch = a->set_epoch;
@@ -121,6 +123,13 @@ static int build_waveform(struct app *a, int envelope_only)
         if ((r = acq_read_maxmin(&a->ses, a->env0, a->env1))) { a->wf_err = r; a->last_err = r; a->faults++; a->st.valid = 0; if (a->ses.state == ACQ_FAULT) a->phase = APP_FAULT; return r; }
         if ((r = wf_cols_from_maxmin(&w, a->env0, a->env1, &a->wfa, &a->wfb))) return a->wf_err = r;
         a->wf_src = 1;
+    } else if (a->fi_valid && a->fi_epoch == a->set_epoch) {      /* R23: stock column builder 0x80007DF8 reads the resampled buffers 0x801EDB80/0x801EF6D8 (300 columns, 1 value per column) */
+        w.chb = s[2] == 1;
+        if ((r = wf_cols_from_buffer(&w, a->fw.outa, FI_COLS, &a->wfa))) return a->wf_err = r;
+        if (w.chb && (r = wf_cols_from_buffer(&w, a->fw.outb, FI_COLS, &a->wfb))) return a->wf_err = r;
+        a->wf_src = 3; w.chb = s[2] != 0;
+    } else if (s[0xEF] == 1) {
+        return a->wf_err = WF_ERR_ROLLSRC;                       /* fast-timebase configuration without a valid resampled capture: never fall back to the plain sample decimation */
     } else {
         uint32_t n = 0; const uint8_t *pa = acq_session_samples(&a->ses, 0, &n), *pb = 0;
         w.chb = s[2] == 1;
@@ -131,6 +140,22 @@ static int build_waveform(struct app *a, int envelope_only)
     }
     wf_rows(&w, &a->wfa); if (w.chb) wf_rows(&w, &a->wfb);
     a->wf_valid = 1; a->wf_frames++; a->wf_epoch = a->set_epoch;
+    return FPGA_OK;
+}
+/* R23 fast-timebase capture (s[0xEF]==1, stock driver 0x8001331C): ring fetches + resampling in fast_interp.c; the session buffers are NOT used and rec.valid stays 0, so no resampled byte can be
+ * mistaken for a raw capture. A transfer error faults the session; a geometry/table refusal publishes nothing (fi_valid=0, fi_err set). */
+static int fi_fetch_cb(void *c, uint8_t *dst, uint32_t start, uint32_t count, unsigned chan) { return acq_session_fast_fetch(&((struct app *)c)->ses, dst, start, count, chan); }
+static int fast_capture(struct app *a)
+{
+    struct fi_cfg c; const uint8_t *s = a->img; int r;
+    a->fi_valid = 0;
+    if ((r = acq_session_fast_begin(&a->ses))) return r;
+    c.ns = rdw(s + 0xF0); c.run = s[0] != 0; c.chb = s[2] == 1; c.trig_b = s[0x40] != 0; c.slope = s[0x42]; c.level = (int16_t)(uint16_t)(s[0x48] | s[0x49] << 8);
+    c.head = a->ses.cfg.ring_head; c.size = a->ses.cfg.ring_size; c.s38 = (int64_t)rd64i(s + 0x38); c.tb64 = (int64_t)rd64i(s + 0x18); c.rate = a->ses.scale_d0; c.clk = a->clk_w;
+    r = fi_run(&c, &a->fst, &a->fw, fi_fetch_cb, a);
+    if (r == FI_ERR_FETCH) return a->fi_err = r, a->ses.last_err;                          /* session already in FAULT (disarmed) */
+    if (r) { acq_session_fast_end(&a->ses, 0); return a->fi_err = r; }
+    acq_session_fast_end(&a->ses, 1); a->fi_valid = 1; a->fi_epoch = a->set_epoch; a->fi_runs++; a->fi_err = 0;
     return FPGA_OK;
 }
 /* R21 roll display/worker pass. Stock main loop (0x80015848-0x80015A3C): while the roll state machine runs (s[0xEC]!=0, s[0xED]!=0) every expiry of the 50 ms timer 0x8009E864
@@ -166,9 +191,11 @@ static int step_trig(struct app *a)
     if (ev & ACQ_EV_ROLL) { a->roll_steps++; a->st.valid = 0; }                 /* roll step (stock state 3, 60 ms): window/position updated; samples of the previous step no longer match the window */
     if (a->img[0xED] != 0 && a->img[0xEC] == 3 && a->img[0] != 2) { if ((r = roll_service(a))) return r; }
     if (ev & ACQ_EV_TRIGGERED) {                                                 /* completion reported by the FPGA: read samples, publish only if every transfer succeeded */
-        a->wf_valid = 0; r = acq_session_capture(&a->ses);
+        a->wf_valid = 0;
+        if (a->img[0xEF] == 1 && a->img[0xED] == 0) { r = fast_capture(a); a->st.valid = 0; a->nom.valid = 0; a->td_err = -1; }   /* R23: resampled path; native raw-sample statistics are not computed on resampled data */
+        else { a->fi_valid = 0; r = acq_session_capture(&a->ses); }
         if (r) { a->last_err = r; a->faults++; a->st.valid = 0; a->wf_valid = 0; if (a->ses.state == ACQ_FAULT) a->phase = APP_FAULT; return r; }
-        a->frames++; stats(a); (void)build_waveform(a, 0); if (a->phase == APP_FAULT) return a->last_err; stock_meas(a);
+        a->frames++; if (!a->fi_valid) stats(a); (void)build_waveform(a, 0); if (a->phase == APP_FAULT) return a->last_err; stock_meas(a);
         if (a->on_capture) a->on_capture(a->on_capture_ctx, a);
     }
     return FPGA_OK;

@@ -256,6 +256,13 @@ static void t_proto(void)
     sc.slot[sc.latest].partial = 1; sc.slot[sc.latest].m[0].tim = 0; send("#MEAS,A\n"); CK(strstr(txo, "ROLL=1,PARTIAL=1,") && strstr(txo, "TIMING=NA"));
     g_info.roll = 0; send("#MEAS,A\n"); CK(strstr(txo, "STATE=RETAINED,ROLL=1,")); send("#WAV3,1\n"); CK(!strcmp(txo, "#ERR,UNAVAILABLE,ROLLRAW\n"));            /* roll left: the roll capture stays exportable but is never LIVE */
     sc.slot[sc.latest].roll = 0; sc.slot[sc.latest].partial = 0;
+    /* R23: resampled (fast-timebase) captures: display columns and stock-engine measurements are exported with explicit provenance, raw samples never */
+    sc.slot[sc.latest].interp = 1; g_info.interp = 1;
+    send("#WAV3,1\n"); CK(!strcmp(txo, "#ERR,UNAVAILABLE,INTERPRAW\n"));
+    send("#WAV2,1\n"); CK(!strncmp(txo, "#OK,", 4) && txn == 3047);
+    send("#MEAS,A\n"); CK(strstr(txo, "#OK,MEAS,A,") && strstr(txo, ",BASIS=RESAMPLED"));
+    send("#STATUS\n"); CK(strstr(txo, ",INTERP=1"));
+    sc.slot[sc.latest].interp = 0; g_info.interp = 0; send("#MEAS,A\n"); CK(!strstr(txo, "BASIS=")); send("#STATUS\n"); CK(!strstr(txo, "INTERP="));
     g_info.phase = 3; send("#WAV3,1\n"); CK(!strcmp(txo, "#ERR,UNAVAILABLE,FAULT\n")); g_info.phase = 2;
     /* retained vs live */
     g_info.set_epoch = 5; send("#WAV3,1\n"); CK(strstr(txo, "LIVE=0,") && strstr(txo, "STATE=RETAINED")); g_info.set_epoch = 0;
