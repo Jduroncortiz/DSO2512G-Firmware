@@ -13,9 +13,11 @@ void power_init(struct power_state *p, uint8_t en) { uint8_t *b = (uint8_t *)p; 
 void power_tick(struct power_state *p, uint8_t raw)
 {
     uint8_t bar = p->bar;
-    p->raw = raw & 0x3Fu; p->valid = 1; p->low = (uint8_t)power_bar_from_raw(raw, &bar); if (!p->low) p->bar = bar;
     if (p->idle_s < POWER_AUTOOFF_S) p->idle_s++;
     p->autooff_due = (uint8_t)(p->autooff_en && p->idle_s >= POWER_AUTOOFF_S);
-    p->shutdown_req = (uint8_t)(p->low || p->autooff_due);
+    if (p->warm < POWER_WARMUP) { p->warm++; p->valid = 0; p->shutdown_req = p->autooff_due; return; }    /* uninitialised / settling ADC value: no reading, no battery decision */
+    p->raw = raw & 0x3Fu; p->valid = 1; p->low = (uint8_t)power_bar_from_raw(raw, &bar); if (!p->low) p->bar = bar;
+    p->lowcnt = p->low ? (uint8_t)(p->lowcnt < 255 ? p->lowcnt + 1 : 255) : 0; p->low_conf = p->lowcnt >= POWER_LOW_CONFIRM;
+    p->shutdown_req = (uint8_t)(p->low_conf || p->autooff_due);
 }
-void power_activity(struct power_state *p) { p->idle_s = 0; p->autooff_due = 0; if (!p->low) p->shutdown_req = 0; }
+void power_activity(struct power_state *p) { p->idle_s = 0; p->autooff_due = 0; if (!p->low_conf) p->shutdown_req = 0; }

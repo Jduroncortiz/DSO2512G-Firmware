@@ -50,8 +50,11 @@ hosttest-r5: $(LCD_INIT_SEQ)
 	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -DF1C_HOST_TEST -I$(SH)/include -I$(BD) tests/test_r5_host.c $(SH)/src/f1c100s_pio.c $(SH)/src/f1c100s_timer.c $(SH)/src/f1c100s_spi.c $(SH)/src/f1c100s_uart.c $(SH)/src/f1c100s_pwm.c $(SH)/src/fpga_sample.c $(SH)/src/acq_plan.c $(SH)/src/gfx.c $(SH)/src/lcd_ctrl.c $(LCD_INIT_SEQ) $(SH)/src/aeabi_div.c $(BD)/board_fpga.c -o $(OUT)/test_r5_host && $(OUT)/test_r5_host
 
 # ---- R9 native application (EXPERIMENTAL, NOT physically validated; no flash image) ----
-APP_SRCS := $(SH)/src/nor_ro.c $(SH)/src/keypad.c $(SH)/src/ctl_keys.c $(SH)/src/meas_time.c $(SH)/src/f1c100s_pio.c $(SH)/src/f1c100s_timer.c $(SH)/src/lcd_ctrl.c $(LCD_INIT_SEQ) $(SH)/src/f1c100s_pwm.c $(SH)/src/f1c100s_uart.c $(SH)/src/f1c100s_spi.c $(SH)/src/fpga_sample.c $(SH)/src/acq_plan.c $(SH)/src/acq_ctrl.c $(SH)/src/acq_session.c $(SH)/src/acq_settings.c $(SH)/src/acq_derive.c $(SH)/src/acq_timebase.c $(SH)/src/acq_trig.c $(SH)/src/frontend.c $(SH)/src/nvm_cal.c $(SH)/src/wf.c $(SH)/src/meas_acc.c $(SH)/src/meas_stock.c $(SH)/src/gfx.c $(SH)/src/aeabi_div.c $(SH)/src/usb_hw.c $(SH)/src/usb_dev.c $(SH)/src/usb_musb.c $(SH)/src/usb_cdc.c $(SH)/src/dso_snap.c $(SH)/src/dso_proto.c $(BD)/board_lcd.c $(BD)/board_panel.c $(BD)/board_fpga.c targets/v10_app/app.c targets/v10_app/app_gen.c $(SH)/src/gen.c $(GEN_ROM_OBJ) $(SH)/src/power.c targets/v10_app/app_usb.c targets/v10_app/app_view.c targets/v10_app/main.c
-APP_OBJS := $(patsubst %.c,$(OUT)/%.o,$(APP_SRCS)) $(OUT)/start.o
+APP_SRCS := $(SH)/src/nor_ro.c $(SH)/src/keypad.c $(SH)/src/ctl_keys.c $(SH)/src/meas_time.c $(SH)/src/f1c100s_pio.c $(SH)/src/f1c100s_timer.c $(SH)/src/lcd_ctrl.c $(LCD_INIT_SEQ) $(SH)/src/f1c100s_pwm.c $(SH)/src/f1c100s_uart.c $(SH)/src/f1c100s_spi.c $(SH)/src/fpga_sample.c $(SH)/src/acq_plan.c $(SH)/src/acq_ctrl.c $(SH)/src/acq_session.c $(SH)/src/acq_settings.c $(SH)/src/acq_derive.c $(SH)/src/acq_timebase.c $(SH)/src/acq_trig.c $(SH)/src/frontend.c $(SH)/src/nvm_cal.c $(SH)/src/wf.c $(SH)/src/meas_acc.c $(SH)/src/meas_stock.c $(SH)/src/gfx.c $(SH)/src/aeabi_div.c $(SH)/src/usb_hw.c $(SH)/src/usb_dev.c $(SH)/src/usb_musb.c $(SH)/src/usb_cdc.c $(SH)/src/dso_snap.c $(SH)/src/dso_proto.c $(BD)/board_lcd.c $(BD)/board_panel.c $(BD)/board_fpga.c targets/v10_app/app.c targets/v10_app/app_gen.c $(SH)/src/gen.c $(SH)/src/platform.c $(SH)/src/lifecycle.c $(GEN_ROM_OBJ) $(SH)/src/power.c targets/v10_app/app_usb.c targets/v10_app/app_view.c targets/v10_app/main.c
+APP_OBJS := $(patsubst %.c,$(OUT)/%.o,$(APP_SRCS)) $(OUT)/app_start.o
+$(OUT)/app_start.o: targets/v10_app/start.S
+	@mkdir -p $(OUT)
+	$(CC) $(CFLAGS) -c $< -o $@
 LIBGCC := $(shell $(CC) -mcpu=arm926ej-s -marm -mfloat-abi=soft -print-libgcc-file-name)   # GCC runtime (soft-float IEEE helpers used by acq_derive.c); linked only into v10_app
 v10_app: $(APP_OBJS)
 	$(LD) $(LDCOMMON) -T targets/v10_app/v10_app.ld -Map=$(OUT)/v10_app.map $(APP_OBJS) $(LIBGCC) -o $(OUT)/v10_app.elf
@@ -101,6 +104,12 @@ hosttest-r9:
 	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include -I$(BD) -Itargets/v10_app tests/test_r9_host.c targets/v10_app/app.c targets/v10_app/app_gen.c $(SH)/src/gen.c $(SH)/src/power.c $(SH)/src/acq_settings.c $(SH)/src/acq_derive.c $(SH)/src/acq_timebase.c $(SH)/src/acq_trig.c $(SH)/src/frontend.c $(SH)/src/keypad.c $(SH)/src/ctl_keys.c $(SH)/src/meas_time.c $(SH)/src/nvm_cal.c $(SH)/src/wf.c $(SH)/src/acq_ctrl.c $(SH)/src/acq_session.c $(SH)/src/acq_plan.c $(SH)/src/fpga_sample.c $(SH)/src/meas_acc.c $(SH)/src/meas_stock.c $(SH)/src/aeabi_div.c -o $(OUT)/test_r9_host && $(OUT)/test_r9_host
 
 # ---- R16 native USB: isolated host tests (register MODEL, fixed byte patterns; no simulated instrument) ----
+hosttest-r19:
+	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -DF1C_HOST_TEST -DF1C_HOST_TEST -I$(SH)/include tests/test_r19_platform_host.c $(SH)/src/platform.c $(SH)/src/f1c100s_pio.c -o $(OUT)/test_r19_platform_host && $(OUT)/test_r19_platform_host
+
+hosttest-r19-life:
+	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include tests/test_r19_life_host.c $(SH)/src/lifecycle.c -o $(OUT)/test_r19_life_host && $(OUT)/test_r19_life_host
+
 hosttest-r18:
 	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include tests/test_r18_power_host.c $(SH)/src/power.c -o $(OUT)/test_r18_power_host && $(OUT)/test_r18_power_host
 

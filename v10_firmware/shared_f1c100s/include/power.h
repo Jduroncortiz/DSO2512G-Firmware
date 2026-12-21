@@ -9,10 +9,13 @@
 #define POWER_LRADC_CTRL  0x01C23400u   /* stock init 0x80014BC0: ctrl = (ctrl & 0x00FFC082) | 0x02000261 (bit meanings not established here) */
 #define POWER_AUTOOFF_S   900u
 #define POWER_BAR_FULL    16u
+#define POWER_WARMUP      2u
+#define POWER_LOW_CONFIRM 3u
 struct power_state {
     uint8_t raw, bar, low, valid;      /* bar 2..16 (stock state value), low = stock low-battery screen + power-off condition */
     uint8_t autooff_en;                /* s[0x10B] */
     uint32_t idle_s; uint8_t autooff_due, shutdown_req;
+    uint8_t warm, lowcnt, low_conf;     /* R19: first POWER_WARMUP samples after init are ignored; a shutdown decision needs POWER_LOW_CONFIRM consecutive low samples (DEVIATION from stock, which acts at once) */
 };
 struct power_hooks { void (*release_latch)(void *ctx); void *ctx; };   /* NULL in R18 */
 int  power_bar_from_raw(uint8_t raw6, uint8_t *bar);                   /* returns 1 when the stock path shows the low-battery screen (bar unchanged), else 0 and *bar */

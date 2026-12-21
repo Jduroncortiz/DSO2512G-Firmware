@@ -9,6 +9,10 @@
 #include "app.h"
 #include "nor_ro.h"
 #include "app_usb.h"
+#include "platform.h"
+#include "lifecycle.h"
+#include "usb_musb.h"
+#include "gen.h"
 #define STOCK_CPU_HZ 408000000u
 #define POLL 2000000u
 extern const struct lcd_backend v10_lcd_backend;
@@ -29,31 +33,74 @@ static uint32_t pe_rd(void *c) { (void)c; return f1c_pio_read(F1C_PORT_E); }
 static void kdelay(void *c, uint32_t us) { (void)c; (void)f1c_delay_us(us); }
 static void kbeep(void *c, uint32_t d) { (void)c; (void)d; }                  /* stock beeper 0x80005F00 not reconstructed: no sound */
 static const struct kp_hw g_khw = { pe_rd, kdelay, kbeep, 0 };
-static uint8_t bat_rd(void) { return (uint8_t)(f1c_rd32(0x01C2340Cu) & 0x3Fu); }   /* LRADC data0, read-only (stock 0x80014BAC) */
+static uint8_t bat_rd(void) { return (uint8_t)(f1c_rd32(PLAT_LRADC_DATA0) & 0x3Fu); }   /* LRADC data0, read-only (stock 0x80014BAC); only wired after plat_lradc_init */
+/* R19 lifecycle hooks. Shutdown is executed only with -DV10_SHUTDOWN_ENABLE (default OFF: no physical shutdown is authorised); otherwise a request is only recorded. */
+extern uint32_t __ttb[];
+static struct life g_life; static volatile uint8_t g_halt, g_wd_stop;
+#ifdef V10_SHUTDOWN_ENABLE
+static int lh_gen(void *c) { (void)c; if (!g_app.gen.cfg.enable) return 0; return g_app.phase == APP_RUN && g_app.ses.ops ? gen_disable(g_app.ses.ops, &g_app.ses.sh, &g_app.gen) : -1; }
+static int lh_acq(void *c) { (void)c; g_halt = 1; return 0; }
+static int lh_usb(void *c) { (void)c; usb_musb_disconnect(&g_usb.mu); g_usb.active = 0; return 0; }
+static int lh_lcd(void *c) { (void)c; (void)lcd_fill_rect(&v10_lcd_backend, 0, 0, LCD_W, LCD_H, 0x0000); return f1c_pwm1_set_percent(10000u, 0u, POLL); }
+static int lh_wd(void *c) { (void)c; g_wd_stop = 1; return 0; }
+static int lh_latch(void *c) { (void)c; plat_latch_release(); return 0; }   /* stock clears PE6 (0x80010EB0 / 0x8001D6F4(0)); its role is U */
+static const struct life_hooks g_lh = { { lh_gen, lh_acq, lh_usb, lh_lcd, lh_wd, lh_latch }, 0 };
+#endif
 static int g_uart_ok;
 static void say(const char *s) { if (g_uart_ok) (void)f1c_uart_puts(2, s, POLL); }
+/* Watchdog policy (stock: enabled after FPGA init, interval 0xB, fed from a 2 s software timer): fed here at most once per second, only from the main loop and only while
+ * the application is not in APP_FAULT. A permanent FPGA/acquisition fault therefore stops feeding and the unit resets instead of hiding the fault. The seconds value is U (A: ~16 s). */
+static uint32_t g_wd_t0; static unsigned g_wd_on;
+static void wd_service(void)
+{
+    if (!g_wd_on || g_wd_stop || g_app.phase == APP_FAULT) return;
+    if ((uint32_t)(g_wd_t0 - now_fn()) < 3000000u) return;
+    g_wd_t0 = now_fn(); plat_wdog_feed();
+}
 int main(void)
 {
+    plat_wdog_feed();                                                             /* harmless when disabled; boot0's state is unknown */
+    if (plat_clock_init()) return 4;                                              /* PLL lock timeout: bounded failure, nothing else touched */
+    plat_vectors_install();                                                       /* exceptions park without feeding the watchdog */
+#ifndef V10_NO_MMU
+    plat_mmu_table(__ttb); plat_mmu_enable(__ttb);                                /* stock-equal map: DRAM write-through cacheable, all else uncached (MMIO/USB FIFO/LCD safe); no DMA is used, so no cache maintenance */
+#endif
+#ifndef V10_NO_LATCH
+    plat_latch_assert();                                                          /* stock asserts PE6 high; role U; ordering deviation documented */
+#endif
+    life_init(&g_life);
     if (f1c_timer1_init()) return 1;
     f1c_pio_config(F1C_PORT_D, 0x6000u, 3, F1C_PULL_DOWN);
     g_uart_ok = (f1c_uart_init(2, STOCK_CPU_HZ, 115200) == 0);
-    say("\r\nDSO2512G V10 APP R14 EXPERIMENTAL\r\n");
+    say("\r\nDSO2512G V10 APP R19 EXPERIMENTAL (NOT HARDWARE VALIDATED)\r\n");
     if (v10_lcd_start()) { say("FAIL LCD\r\n"); return 2; }
     (void)lcd_fill_rect(&v10_lcd_backend, 0, 0, LCD_W, LCD_H, 0x0000);
     if (f1c_pwm1_init(10000u, POLL)) { say("FAIL PWM\r\n"); return 3; }
     f1c_pio_config(F1C_PORT_F, 0x20u, 4, F1C_PULL_NONE);
     if (f1c_pwm1_set_percent(10000u, 50u, POLL)) { say("FAIL PWM\r\n"); return 3; }
+    plat_wdog_feed();
     int r = v10_fpga_init();
     if (!r) r = app_init(&g_app, &v10_fpga_ops);
     if (!r) { int nr = nor_ro_init(); if (nr) say("FAIL NOR INIT\r\n"); if (!app_load_persistent(&g_app, nr ? 0 : nor_ro_read, ACQ_TB_REG7_DEFAULT_CLOCK)) { (void)app_set_hw(&g_app, &g_pd, now_fn); app_set_keys(&g_app, &g_khw); } else say("PERSIST GATED\r\n"); }      /* R13: READ-ONLY flash (settings 0x2B0000, calibration 0x2B1000); never written; failure -> gated */
     else { g_app.phase = APP_FAULT; g_app.last_err = r; }
+    plat_wdog_feed(); plat_wdog_enable(); g_wd_t0 = now_fn(); g_wd_on = 1;           /* stock order: watchdog after FPGA init */
+    plat_lradc_init();                                                            /* stock 0x80014BC0, after the watchdog */
     say(r ? "FPGA FAIL\r\n" : "FPGA LINK OK\r\n");
     f1c_pio_config(F1C_PORT_D, 0x1800u, F1C_MODE_IN, F1C_PULL_DOWN);              /* PD11/PD12 inputs only, as stock 0x80012520 */
     if (app_usb_init(&g_usb, &g_app, now_fn)) say("USB INACTIVE\r\n"); else say("USB CDC READY (UNVALIDATED)\r\n");      /* R16: failure leaves the instrument running */
-    g_app.bat_read = bat_rd;                                                      /* R18: sampling only; LRADC init (stock 0x80014BC0) and the PE6 latch are NOT executed by this application */
+    g_app.bat_read = bat_rd;                                                      /* R19: wired only after plat_lradc_init; power.c ignores the first samples and needs 3 consecutive low ones */
     unsigned last = 0xFFu; uint32_t shown = 0xFFFFFFFFu;
     for (;;) {
-        (void)app_step(&g_app);                                                   /* bounded; no-op without configuration */
+        wd_service();
+        if (!g_halt) (void)app_step(&g_app);                                      /* bounded; no-op without configuration */
+        if (g_app.pw.shutdown_req && g_life.state == LIFE_RUN) {
+            unsigned lr = g_app.pw.low_conf ? LR_LOW_BATTERY : LR_AUTO_OFF;
+#ifdef V10_SHUTDOWN_ENABLE
+            say("SHUTDOWN\r\n"); (void)life_shutdown(&g_life, &g_lh, lr);
+#else
+            (void)life_shutdown(&g_life, 0, lr); say("SHUTDOWN REQUEST (UNSUPPORTED: not executed)\r\n");   /* recorded only; the instrument keeps running */
+#endif
+        }
         unsigned d = v10_panel_direct();                                          /* read-only row sample; key meaning is U */
         if (d != last) { last = d; say(d ? "ROW ACTIVE\r\n" : "ROWS IDLE\r\n"); }
         if (g_app.frames + g_app.wf_frames + g_app.key_events + g_app.set_epoch != shown || g_app.phase != APP_RUN) { if (g_app.frames + g_app.wf_frames + g_app.key_events + g_app.set_epoch != shown || shown == 0xFFFFFFFFu) { shown = g_app.frames + g_app.wf_frames + g_app.key_events + g_app.set_epoch; (void)app_view_draw(&g_app, &v10_lcd_backend); } }
