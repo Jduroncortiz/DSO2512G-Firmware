@@ -22,7 +22,8 @@
 #include "auto_setup.h"
 /* R15: stock measurement engines (0x80006AD4 / 0x800061AC / 0x800066C8) run on the captured sample buffer. valid: voltage engines ran (NOMINAL, calibration gain applied per stock, not physically validated);
  * tim: time results also computed (needs window geometry: G14 = 25000*n/window is INFERENCE, see R15 report). Stale after any settings change (compare wf_epoch). */
-struct app_stock_meas { uint8_t valid, tim, interp;   /* R23: interp=1 -> engines ran on the RESAMPLED 300-column buffer (stock ef==1 worker 0x800176B4), not on physical samples */
+struct app_stock_meas { uint8_t valid, tim, interp, tb_off;   /* R23: tb_off: s[0x78]/s[0xB8] & 0x1808 == 0 -> top/base engine not run (stock worker 0x8001747C) */
+      /* R23: interp=1 -> engines ran on the RESAMPLED 300-column buffer (stock ef==1 worker 0x800176B4), not on physical samples */
     struct meas_stock_out v; struct meas_stock_tb tb; struct meas_stock_fq fq; };
 #define APP_ERR_ZOOMSRC (-64)   /* zoom second view needs the normal-sample source (0x8001C42C -> 0x8010720 non-fast branch), not reconstructed: refused, never substituted */
 enum app_phase { APP_BOOT = 0, APP_NO_CONFIG, APP_RUN, APP_FAULT };

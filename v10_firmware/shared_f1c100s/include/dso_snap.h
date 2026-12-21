@@ -7,7 +7,8 @@
 #include "meas_stock.h"
 #define SNAP_MAX 3000u
 #define SNAP_COLS 300u
-struct dso_snap_meas { uint8_t valid, tim; struct meas_stock_out v; struct meas_stock_tb tb; struct meas_stock_fq fq; };
+struct dso_snap_meas { uint8_t valid, tim, tb_off;   /* R23: tb_off=1 -> top/base engine gated off by the item mask (stock tst mask,0x1808) */
+     struct meas_stock_out v; struct meas_stock_tb tb; struct meas_stock_fq fq; };
 struct dso_snap {
     uint32_t id;                    /* snapshot sequence (1,2,...): the host-visible capture identifier */
     uint32_t acq_seq;               /* acq_session capture sequence */

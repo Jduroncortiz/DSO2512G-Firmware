@@ -57,6 +57,7 @@ int app_load_persistent(struct app *a, int (*rd)(uint32_t, uint8_t *, uint32_t),
     if (a->nvm_cal_state == NVM_CAL_RECORD_UNVERIFIED) { for (unsigned i = 0; i < FE_CAL_SIZE; i++) a->cal[i] = cal[i]; a->fe_gaps = (a->fe_gaps & ~APP_GAP_CALIB) | APP_GAP_CALVER; }
     return r;
 }
+static uint32_t rdw(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 static uint64_t rd64i(const uint8_t *p) { return (uint64_t)((uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24) | (uint64_t)((uint32_t)p[4] | (uint32_t)p[5] << 8 | (uint32_t)p[6] << 16 | (uint32_t)p[7] << 24) << 32; }
 static void stock_meas(struct app *a)
 {
@@ -65,7 +66,8 @@ static void stock_meas(struct app *a)
         unsigned fast = a->fi_valid && a->fi_epoch == a->set_epoch && a->img[0xEF] == 1;
         if (fast) { d = ch ? (a->img[2] == 1 ? a->fw.outb : 0) : a->fw.outa; n = FI_COLS; }   /* stock ef==1 worker 0x800176B4: engines run on the 300-sample resampled buffer */
         const unsigned vo = ch ? 0x90 : 0x4C, po = ch ? (a->img[0] ? 0x98 : 0xC0) : (a->img[0] ? 0x58 : 0x80), go = ch ? 0xBC : 0x7C;
-        m->valid = m->tim = 0; m->interp = (uint8_t)fast;
+        m->valid = m->tim = 0; m->interp = (uint8_t)fast; m->tb_off = (uint8_t)((rdw(a->img + (ch ? 0xB8 : 0x78)) & 0x1808u) == 0u);
+        if (ch == 1 && rdw(a->img + 0x78) == 0u) continue;             /* R23: stock worker gates the CH-B fetch/measurement on s[0x78] (CH-A item mask), 0x800177A8 */
         if (a->img[0x145]) continue;                                    /* R23: zoom zeroes the measurement-item masks s[0x78]/s[0xB8] (stock 0x8002239C): no measurements while zoomed (inference: engine gating by masks) */
         if (!d || !n || n > APP_BUF || !a->wf_valid) continue;
         { int32_t vd = (int32_t)(uint32_t)rd64i(a->img + vo); int64_t pos = (int64_t)rd64i(a->img + po); uint16_t g = (uint16_t)(a->img[go] | a->img[go + 1] << 8);
@@ -107,7 +109,6 @@ int app_set_mode(struct app *a, unsigned mode)
     a->img[0] = (uint8_t)mode; a->img[0xE8] = 1; a->set.cfg.mode = (uint8_t)mode;
     return FPGA_OK;
 }
-static uint32_t rdw(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 /* R13: display records from the CURRENT valid acquisition. Source choice follows stock 0x80012200/0x800222A0: s[0xEF]==0 && s[0xF4]==0 -> hardware max/min read-out
  * (also used for roll mode, whose partial window s[0xE0]..s[0xE2] only the read-out supports: inference), else decimation of the sample buffers. Any failure clears wf_valid. */
 static int build_waveform(struct app *a, int envelope_only)

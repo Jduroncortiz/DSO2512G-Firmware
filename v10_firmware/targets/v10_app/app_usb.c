@@ -24,7 +24,7 @@ void app_usb_publish(void *ctx, struct app *a)
     { uint32_t win = (uint32_t)a->ses.cfg.win_last - (uint32_t)a->ses.cfg.win_first + 1u; if (a->ses.cfg.win_last >= a->ses.cfg.win_first && win) { s->g14 = 25000u * n / win; s->timing = s->partial ? 0u : 1u; } }   /* nominal: window geometry is an inference (R15) */
     for (i = 0; i < 2; i++) {
         const struct app_stock_meas *m = &a->sm[i]; const struct wf_rec *r = i ? &a->wfb : &a->wfa;
-        s->m[i].valid = m->valid && a->sm_epoch == a->set_epoch; s->m[i].tim = m->tim; s->m[i].v = m->v; s->m[i].tb = m->tb; s->m[i].fq = m->fq;
+        s->m[i].valid = m->valid && a->sm_epoch == a->set_epoch; s->m[i].tim = m->tim; s->m[i].tb_off = m->tb_off; s->m[i].v = m->v; s->m[i].tb = m->tb; s->m[i].fq = m->fq;
         s->stat_max[i] = r->stat_max; s->stat_min[i] = r->stat_min; copy(s->row_lo[i], r->row_lo, SNAP_COLS); copy(s->row_hi[i], r->row_hi, SNAP_COLS);
     }
     s->disp_ok = a->wf_valid && a->wf_epoch == a->set_epoch;

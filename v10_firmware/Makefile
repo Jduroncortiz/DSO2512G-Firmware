@@ -160,3 +160,8 @@ hosttest-r23-interp: $(INTERP_TAB)
 	@mkdir -p $(OUT)
 	python3 tests/emu_diff_r23_interp.py $(STOCK_BODY) $(OUT)/r23_interp_vec.txt
 	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include tests/test_r23_interp_host.c $(SH)/src/fast_interp.c $(INTERP_TAB) -o $(OUT)/test_r23_interp_host && $(OUT)/test_r23_interp_host $(OUT)/r23_interp_vec.txt
+
+hosttest-r23-pwrkey:
+	@mkdir -p $(OUT)
+	python3 tests/emu_diff_r23_pwrkey.py $(STOCK_BODY) $(OUT)/r23_pwrkey_vec.txt
+	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include tests/test_r23_pwrkey_host.c $(SH)/src/pwrkey.c -o $(OUT)/test_r23_pwrkey_host && $(OUT)/test_r23_pwrkey_host $(OUT)/r23_pwrkey_vec.txt

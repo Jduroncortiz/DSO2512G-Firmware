@@ -119,7 +119,7 @@ static void cmd_meas(struct dso_proto *p, const char *a1)
     ws(&o, "#OK,MEAS,"); wc(&o, ch ? 'B' : 'A'); wk(&o, ",CAP=", s->acq_seq); ws(&o, ",STATE="); ws(&o, state_name(&in, s, p->snaps->next_id - 1u)); wk(&o, ",ROLL=", s->roll ? 1u : 0u); wk(&o, ",PARTIAL=", s->partial ? 1u : 0u);
     ws(&o, ",SRC=STOCKENGINE,UNIT=UV,SCALE=NOMINAL"); if (s->interp) ws(&o, ",BASIS=RESAMPLED"); ws(&o, s->cal_state == 1 ? ",CAL=REC-UNVERIFIED" : ",CAL=STOCKDEFAULT"); wk(&o, ",VALID=", m->valid ? 1u : 0u);
     if (m->valid) {
-        wki(&o, ",PP=", m->v.pp); wki(&o, ",MAX=", m->v.max); wki(&o, ",MIN=", m->v.min); wki(&o, ",AVG=", m->v.avg); wki(&o, ",RMS=", m->v.rms); wki(&o, ",TOP=", m->tb.top); wki(&o, ",BASE=", m->tb.base);
+        wki(&o, ",PP=", m->v.pp); wki(&o, ",MAX=", m->v.max); wki(&o, ",MIN=", m->v.min); wki(&o, ",AVG=", m->v.avg); wki(&o, ",RMS=", m->v.rms); if (m->tb_off) ws(&o, ",TOP=NA,BASE=NA"); else { wki(&o, ",TOP=", m->tb.top); wki(&o, ",BASE=", m->tb.base); }   /* R23: item mask gates the top/base engine */
         if (m->tim) { ws(&o, ",TIMING=NOMINAL"); wki(&o, ",FREQ_UHZ=", m->fq.freq); wki(&o, ",PER_PS=", m->fq.period); wki(&o, ",THI_PS=", m->fq.t_hi); wki(&o, ",TLO_PS=", m->fq.t_lo); wk(&o, ",DUTY_PM=", m->fq.duty_hi); wk(&o, ",PAIRS=", m->fq.pairs); }
         else ws(&o, ",TIMING=NA");
     }

@@ -77,6 +77,24 @@ int main(void)
       /* gated while AUTO is requested */
       CK(fresh(&a) == 0 && warm(&a, 4000)); app_key_event(&a, AUTO_KEY_START); CK(app_zoom_key(&a) == APP_ERR_GATED && a.img[0x145] == 0);
     }
+    /* ---- G) shared readiness: every settings path (range, coupling, timebase, channel mode, zoom) goes through one transaction that bumps the epoch, drops fe_ready and makes every older
+     *         capture (waveform, resampled, zoom view, measurements) stale; nothing is re-published before the front end is re-applied and a NEW trigger completes ---- */
+    { static const unsigned ctls[] = { CTL_A_RANGE, CTL_A_COUPLING, CTL_TIMEBASE, CTL_CHMODE };
+      for (unsigned k = 0; k < sizeof ctls / sizeof ctls[0]; k++) {
+          CK(fresh(&a) == 0 && warm(&a, 4000)); uint32_t ep = a.set_epoch, fr = a.frames; CK(a.fe_ready && a.wf_epoch == ep);
+          int r = app_ctl_adjust(&a, ctls[k], 1);
+          if (r == 0) {
+              CK(a.set_epoch == ep + 1 && a.fe_ready == 0 && a.wf_epoch != a.set_epoch && a.sm_epoch != a.set_epoch && !(a.fi_valid && a.fi_epoch == a.set_epoch) && a.frames == fr);
+              CK(app_usb_init(&u, &a, now) == 0 && (app_usb_info(&u, &in), in.fe_ready == 0));
+              for (unsigned i = 0; i < 4000 && a.frames == fr; i++) (void)app_step(&a);
+              CK(a.frames > fr && a.fe_ready == 1 && a.wf_epoch == a.set_epoch);                                                    /* resumes only after re-application and a new capture */
+          }
+      }
+    }
+    /* ---- H) item-mask semantics (stock worker 0x8001747C): top/base engine gated by mask & 0x1808; CH-B measurement gated by s[0x78] != 0 (CH-A mask, stock quirk preserved) ---- */
+    CK(fresh(&a) == 0 && warm(&a, 4000) && a.sm[0].valid && a.sm[0].tb_off == 1);                                                  /* default mask 7: no top/base item */
+    { uint32_t fr = a.frames; a.img[0x78] = 0x08; (void)app_ctl_adjust(&a, CTL_A_RANGE, 1); for (unsigned i = 0; i < 4000 && a.frames < fr + 1; i++) (void)app_step(&a); CK(a.frames >= fr + 1 && a.sm[0].valid && a.sm[0].tb_off == 0); }
+    { uint32_t fr = a.frames; a.img[0x78] = a.img[0x79] = a.img[0x7A] = a.img[0x7B] = 0; (void)app_ctl_adjust(&a, CTL_CHMODE, 1); (void)app_ctl_adjust(&a, CTL_A_RANGE, 1); for (unsigned i = 0; i < 4000 && a.frames < fr + 1; i++) (void)app_step(&a); CK(a.frames >= fr + 1 && a.sm[1].valid == 0); }
     printf("R23 fast-timebase app: %d checks, %d failures\n", checks, fails);
     return fails != 0;
 }
