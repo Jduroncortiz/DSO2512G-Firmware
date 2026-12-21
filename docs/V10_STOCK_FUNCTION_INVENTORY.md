@@ -115,3 +115,11 @@ SI stock identified, SR reconstructed (decoded), N native, V offline verificatio
 - Main-loop timers `0x8009E864` (50 ms) / `0x8009E870` (200 ms, nested in the display pass): reconstructed in `app.c roll_service`.
 - `0x8001331C/0x8001C42C/0x8001058C/0x800064E0`: independent fast-timebase (EF 1/2) path; not part of roll (derived roll settings always have EF=F4=0). Still unreconstructed.
 - Frequency/duty timing reference: `sb+0x14 = count*25000/n` and `s[0x18]` (S); already used by the native engine call.
+
+## R22 updates
+- `0x8000577C` AUTO dispatcher, `0x80008568` / `0x80008F6C` vertical stages, `0x80008D90` CH-B timebase stage, `0x8001C0C4` / `0x8001C134`, `0x80019D7C` / `0x80019DEC`, `0x8000BF1C`: reconstructed in `auto_setup.c`, Unicorn-equal (3000 cases), wired through `app_auto_service`.
+- `0x80008430` (R20) is now fed by the vertical mid value and used by the dispatcher. `0x80008910`, `0x80008A10..0x80008CB4`, `0x80008BA0` (front-end re-apply wrapper): not AUTO, unreconstructed.
+- `0x8000F378` (reg 0x12 pair), `0x8000F3D8` (reg 0x14), `0x8000F39C` / `0x8000F3F0` (regs 0x18/0x19, separate frequency feature, caller `0x80010198`): read-only; first two native, last two unreconstructed.
+- `0x8001001C` trigger-level helper (s[0x126]==3) consumes the AUTO monitor bytes `sb[0..1]`: unreconstructed, not AUTO.
+- `0x80010DD0` key swallow + `s[0x142]` clear = AUTO hold exit (already in `kp_get_event`).
+- `s[0x78]`/`s[0xB8]`: per-channel measurement-item enable masks; worker CH-B gate native for roll.

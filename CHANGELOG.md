@@ -1,5 +1,8 @@
 # Changelog (technical, user-visible)
 
+## V10-R22 (branch `v10-r22`, unreleased, private, experimental)
+* Native AUTO setup: stock dispatcher `0x8000577C`, vertical stages `0x80008568`/`0x80008F6C` and CH-B timebase stage `0x80008D90` reconstructed (Unicorn-equal, 3000 cases) and integrated as a bounded non-blocking state machine on the native transport; local key 0x0A / long press 0x8A, cancel 0x0F; read-only `#AUTO?`, `#AUTO` denied; roll worker CH-B gate `s[0x78]`; FPGA regs 0x12/0x14/0x18/0x19 classified (read-only). Not physically validated.
+
 ## V10-R21 (branch `v10-r21`, unreleased, private, experimental)
 * Native roll acquisition: stock roll worker fetch (plan Unicorn-equal), 50 ms display / 200 ms worker timers, roll display + measurement export over USB (raw samples stay unavailable), partial-window timing suppressed; dist check made launch-directory independent with a hash-pinned exception for the frozen R8.1 payload. NOT physically validated. See `docs/V10_R21_REPORT.md`.
 

@@ -4,6 +4,7 @@
 
 ## Track A — standalone reconstructed V10 firmware (`v10_firmware/`)
 R21: native roll acquisition path (worker fetch, display/worker timers, USB display+measurement export; raw export off), dist-check fix; hardware behaviour of the roll ring unvalidated, AUTO/zoom view/fast-timebase still open (`docs/V10_R21_REPORT.md`).
+R22: native AUTO setup (dispatcher, vertical + timebase stages Unicorn-equal; bounded lifecycle on the native transport; local key only, read-only status); AUTO behaviour on hardware, key label and analogue settling unvalidated.
 R20: zoom key + AUTO timebase stage reconstructed (not wired), boot0 handover evidence, PE6/watchdog/stack work; remaining blockers in `docs/V10_R20_REPORT.md`. Not physically validated.
 
 *R14 (branch `v10-r14`, experimental): key scanning, controls, nominal measurements; `docs/V10_R14_REPORT.md`, `docs/V10_STOCK_FUNCTION_INVENTORY.md`.*
