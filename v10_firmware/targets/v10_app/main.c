@@ -136,7 +136,8 @@ int main(void)
         if (g_app.ses.state == ACQ_READY) ms_set(BOOT_ACQ_READY);
         g_app.boot_ms = g_ms;
 #ifdef V10_DIAG
-        { static uint32_t fr_s = 0xFFFFFFFFu; static int le_s; static uint8_t ph_s = 0xFF;   /* DIAG build only: observation, no control-flow change */
+        { static uint32_t fr_s; static int le_s; static uint8_t ph_s, di_s;   /* DIAG build only: observation, no control-flow change; zero-initialised (.data must stay empty) */
+          if (!di_s) { di_s = 1; fr_s = 0xFFFFFFFFu; ph_s = 0xFF; }
           if (g_app.frames != fr_s) { fr_s = g_app.frames; say("D CAP "); sayhex(fr_s); say(" WFERR "); sayhex((uint32_t)g_app.wf_err); say("\r\n"); }
           if (g_app.last_err != le_s) { le_s = g_app.last_err; say("D LASTERR "); sayhex((uint32_t)le_s); say("\r\n"); }
           if ((uint8_t)g_app.phase != ph_s) { ph_s = (uint8_t)g_app.phase; say("D PHASE "); sayhex(ph_s); say("\r\n"); } }

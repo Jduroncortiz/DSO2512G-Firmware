@@ -17,7 +17,7 @@ def sh(cmd, **kw):
 def sha(p): return hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()
 def build(out, body, extra=None):
     shutil.rmtree(ROOT / out, ignore_errors=True)
-    cmd = ["make", "-C", str(ROOT), "OUT=" + out, "STOCK_BODY=" + str(body)] + (["EXTRA_CFLAGS=" + extra] if extra else []) + ["all", "undef-app", "stack-check"]
+    cmd = ["make", "-j4", "-C", str(ROOT), "OUT=" + out, "STOCK_BODY=" + str(body)] + (["EXTRA_CFLAGS=" + extra] if extra else []) + ["all", "undef-app", "stack-check"]
     r = sh(cmd)
     if r.returncode or "no undefined symbols" not in r.stdout or "-> OK" not in r.stdout:
         sys.exit("build failed (%s):\n%s\n%s" % (out, r.stdout[-1500:], r.stderr[-1500:]))
