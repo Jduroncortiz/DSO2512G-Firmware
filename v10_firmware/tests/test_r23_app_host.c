@@ -33,6 +33,7 @@ static int rec_rd_fake(uint32_t addr, uint8_t *b, uint32_t n)
     if (addr == SR_DATA_ADDR + 4u * SR_SLOT_LEN) { for (uint32_t i = 0; i < 4u * SR_COLS && i < n; i++) b[i] = (uint8_t)(i * 3u); b[0x4B0 + 0x14] = 12; b[0x4B0 + 0xE2] = 0x2B; b[0x4B0 + 0xE3] = 1; return 0; }
     return -1;
 }
+static uint32_t pe_val; static uint32_t pe_rd_t(void *c) { (void)c; return pe_val; } static void kdl_t(void *c, uint32_t u) { (void)c; (void)u; } static void kbp_t(void *c, uint32_t d) { (void)c; (void)d; }
 int main(void)
 {
     static struct app a; static struct app_usb u; struct dso_info in; unsigned found = 0;
@@ -150,6 +151,17 @@ int main(void)
       CK(!memcmp(img0, a.img, ACQ_SET_IMG) && a.frames == fr && a.set_epoch == ep && a.wf_valid == wv && nbr == nb);   /* live settings, epoch, waveform and FPGA traffic untouched */
       CK(app_rec_open(&a, 1) == SR_ERR_EMPTY && a.rv_valid == 0);                                            /* refused record never stays "open" */
       CK(app_rec_open(&a, 0) == 0); app_rec_close(&a); CK(a.rv_valid == 0 && !memcmp(img0, a.img, ACQ_SET_IMG)); }
+    /* ---- M) R24: PE11 power-key lifecycle (record only): short press, long press = shutdown REQUEST, nothing executed ---- */
+    CK(fresh(&a) == 0); app_set_keys(&a, &(struct kp_hw){ pe_rd_t, kdl_t, kbp_t, 0 }); pe_val = 0;
+    for (int i = 0; i < 60; i++) (void)app_step(&a);
+    { uint8_t i0[ACQ_SET_IMG]; for (unsigned i = 0; i < ACQ_SET_IMG; i++) i0[i] = a.img[i];
+      CK(a.pk_short == 0 && a.pk_long == 0 && !a.pk_req);
+      pe_val = 0x800; for (int i = 0; i < 40; i++) (void)app_step(&a); pe_val = 0; for (int i = 0; i < 60; i++) (void)app_step(&a);
+      CK(a.pk_short == 1 && a.pk_long == 0 && !a.pk_req);                                                  /* short press (<0x1E ticks): event 1 */
+      pe_val = 0x800; for (int i = 0; i < 4000 && !a.pk_long; i++) (void)app_step(&a);
+      CK(a.pk_long == 1 && a.pk_req == 1 && !a.pw.shutdown_req);                                          /* long press: request recorded; power model untouched; no latch hook exists in the app */
+      for (int i = 0; i < 300; i++) (void)app_step(&a); CK(a.pk_long == 1);                                /* held: one event only (no auto-repeat) */
+      pe_val = 0; for (int i = 0; i < 100; i++) (void)app_step(&a); CK(a.pk_long == 1 && a.phase == APP_RUN && a.img[0] == i0[0]); }
     printf("R23 fast-timebase app: %d checks, %d failures\n", checks, fails);
     return fails != 0;
 }

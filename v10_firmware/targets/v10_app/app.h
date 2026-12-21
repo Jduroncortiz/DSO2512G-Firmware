@@ -9,6 +9,7 @@
 #include "norm_src.h"
 #include "freq_cnt.h"
 #include "saved_rec.h"
+#include "pwrkey.h"
 #include "acq_session.h"
 #include "meas_acc.h"
 #include "acq_settings.h"
@@ -66,7 +67,8 @@ struct app {
     /* R13 waveform: per-channel display records built ONLY from a valid acquisition (envelope read-out or sample-buffer decimation); wf_valid==0 -> nothing to draw */
     struct wf_rec wfa, wfb; uint8_t wf_valid, wf_src /* 0 none, 1 envelope (0x80011B34), 2 buffers (0x80007DF8) */; int wf_err; uint32_t wf_frames; uint8_t env0[600], env1[600];   /* R13: persistent-data provenance (enum app_nvm_set / nvm_cal_state) */
     /* R14: front-panel keys (stock scan/state machine reconstructed in keypad.c) and the independent control menu */
-    struct kp kp; struct kp_hw khw; struct acq_timer ktimer; uint8_t kp_on, menu_item, popup; uint32_t b17_clear; uint32_t set_epoch, wf_epoch, key_events, key_last; int ctl_err;
+    struct kp kp; struct kp_hw khw; struct acq_timer ktimer; struct pk_state pk; struct acq_timer pktimer; uint32_t pk_short, pk_long; uint8_t pk_req;   /* R24: PE11 power-key machine (stock 0x8001A1E4), RECORDING ONLY: pk_req = stock long-press shutdown sequence WOULD start; never releases the latch */
+     uint8_t kp_on, menu_item, popup; uint32_t b17_clear; uint32_t set_epoch, wf_epoch, key_events, key_last; int ctl_err;
     int cfg_reason;                 /* why the app is still in NO_CONFIG: 0 none, else acq_session/acq_timebase error */
     uint8_t bufA[APP_BUF], bufB[APP_BUF];
     struct power_state pw; uint32_t pw_t0; uint8_t (*bat_read)(void); uint8_t pw_run;   /* R18: battery model (read-only LRADC sample each second); latch release is NOT wired */

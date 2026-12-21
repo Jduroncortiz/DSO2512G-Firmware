@@ -315,6 +315,18 @@ static void kp_service(struct app *a)
     if (!a->kp_on || !a->fe_inited || !a->pd || !a->now) return;
     if (!a->ktimer.ticks) acq_timer_set(&a->ktimer, a->now(), 15000u);                              /* 0x80012590: timer 0x801828F8, period 0x3A98 */
     kp_step(&a->kp, &a->fe, a->pd, &a->khw, a->img, acq_timer_expired(&a->ktimer, a->now()));
+    {   /* R24: stock power-key machine 0x8001A1E4 runs from its own 15 ms timer (0x80182904). Native: reads PE11 (read-only, the same sample the keypad uses) and records events. No beeper, no shutdown sequence, no latch, no GPIO write. */
+        struct pk_in pi; struct pk_out po;
+        if (!a->pktimer.ticks) acq_timer_set(&a->pktimer, a->now(), 15000u);
+        pi.tick = (uint8_t)acq_timer_expired(&a->pktimer, a->now()); pi.pe11_a = (a->khw.pe_rd(a->khw.ctx) & 0x800u) ? 1u : 0u; pi.pe11_b = 0; pi.other_key = a->kp.key != 0; pi.s134 = a->img[0x134];
+        pk_step(&a->pk, &pi, &po);
+        if (pi.tick && a->pk.event) {
+            if (a->pk.event == 1) a->pk_short++;
+            else { a->pk_long++; a->pk_req = 1; }       /* shutdown REQUEST only (stock would run 0x8001B708/0x8001D6F4/0x80015208; never executed here) */
+            a->pk.event = 0; power_activity(&a->pw);   /* I: a key press counts as activity (idle reset site not traced) */
+        }
+        (void)po;
+    }
     uint32_t ev = kp_get_event(&a->kp, a->img);
     if (ev) { a->key_events++; power_activity(&a->pw); a->key_last = ev; app_key_event(a, ev); }
 }

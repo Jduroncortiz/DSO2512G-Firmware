@@ -128,6 +128,7 @@ int app_view_draw(const struct app *a, const struct lcd_backend *b)
     if (a->img[0x131] & 1) { if ((r = draw_menu(a, b))) return r; }
     if (a->wf_valid && a->wf_epoch != a->set_epoch && (r = gfx_text(b, PX + 4, PY + PH - 12, "RETAINED: OLD SETTINGS", 1, 0xFD20, 0x0000)) < 0) return r;
     if ((r = lcd_fill_rect(b, 0, PY + PH + 4, LCD_W, 50, 0x0000))) return r;
+    if (a->pk_req && (r = gfx_text(b, PX + 4, PY + PH - 10, "PWR KEY LONG: SHUTDOWN REQUEST NOT EXECUTED", 1, 0xFFE0, 0x0000)) < 0) return r;
     if (a->img[0xEF] == 2 && (r = gfx_text(b, PX + 4, PY + 4, "LIMIT: TIMEBASE BEYOND SAMPLING", 1, 0xF800, 0x0000)) < 0) return r;
     o = m; o = cat(o, "RAW/NOMINAL, NOT VALIDATED  SRC "); o = cat(o, a->wf_src == 1 ? "ENV" : a->wf_src == 2 ? "BUF" : a->wf_src == 4 ? "NRM" : "-"); *o = 0;
     if ((r = gfx_text(b, 4, PY + PH + 6, m, 1, 0xFFE0, 0x0000)) < 0) return r;
