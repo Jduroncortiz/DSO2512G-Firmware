@@ -1,5 +1,10 @@
 # Changelog (technical, user-visible)
 
+## V10-R16 (branch `v10-r16`, unreleased, private, experimental)
+* Native USB device subsystem in the standalone V10 app: MUSB driver (polled), CDC-ACM transport, coherent snapshot contract, native command protocol PROTO=2 (R8.1 subset + CAPS/STATUS/SET?/MEAS + remote configuration through the physical-key control path), PC utility `tools/dso_pc.py`.
+* Main-loop 20 ms blocking delay replaced by a bounded USB-servicing wait. No stock code, no stock USB screen, no modified-stock revision. NOT physically validated; no USB enumeration has ever run on hardware.
+* See `docs/V10_R16_REPORT.md`.
+
 ## V10-R9 (branch `v10-r9`, unreleased, private)
 * Track A: new capture-control register layer (`acq_ctrl`), bounded acquisition session (`acq_session`), measurement accumulation loop (`meas_acc`), 64-bit EABI divide helpers and an application lifecycle target (`targets/v10_app`). Differentially checked against the stock routines in an ARM model; not hardware-validated. See `docs/V10_R9_REPORT.md`, `collaboration/`.
 * Frozen R8.1 candidate, manifests, tag and Track B untouched.

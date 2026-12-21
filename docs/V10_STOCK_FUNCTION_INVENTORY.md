@@ -46,3 +46,14 @@ Evidence tags: S stock, R reconstructed, H host-tested / Unicorn-equal, I infere
 | Calibration | engine multiplies by per-mille gain s[0x7C]/s[0xBC] and divides by fixed 1010/970 | corrects R14: gain IS applied post-ADC in stock measurements |
 | Sample timing | fetch `0x8000F7DC`: reg 0x16 = decimation-1; G14 = 25000*n/window (`0x80017634..`) = samples per division x 1000; T = runs*1e6*tb/(pairs*G14) ps | stock does derive time from fetch geometry (25 samples/div nominal), not from display columns; window geometry in the native app is INFERENCE |
 | Roll ring fetch `0x8001331C`/`0x8001C42C` | not traced | unchanged: explicit `WF_ERR_ROLLSRC` |
+
+## R16 additions: USB controller and device stack (stock evidence used by the native driver)
+| Stock function / data | Role | Native status |
+|---|---|---|
+| `usb_set_mode` `0x8001FE88` (mode byte `0x8009E590`) | init order: CCU `0x800207D8`, PHY tuning `0x80004654`/`0x80020818`, SRAM map `0x80003F90`, ISCR `0x80004418/34/50/A4`, VEND0, masks/flags, IRQ 26 registration `0x80001894`, HSEN, INTRUSBE\|=0x27, INTRTXE\|=1, SOFTCONN | reconstructed as `usb_musb_init`/`usb_musb_connect` (IRQ registration deliberately not reproduced: polled) |
+| ISR `0x800204A8`, EP0 handler `0x800201D8` | bus events, EP0 state machine, bulk RX dispatch | reconstructed as polled `usb_musb_poll` |
+| TX/RX endpoint config `0x8001FC74`/`0x8001FCFC`, FIFO `0x80003FA8` | CSR/MAXP/FIFO programming | reconstructed (exact FIFO sizes; stock rounds to 512) |
+| `0x8001CFA4`, `0x8001D00C` | SET_CONFIGURATION (EP1 only; EP2 never configured in stock), SET_ADDRESS (FADDR before status) | native: FADDR after status stage, EP2 configured (never sent on) |
+| Stock CDC descriptors (RW image `0x8009E400..`) | VID 0x0483 / PID 0x5740 (ST's identifiers), 0x4B-byte configuration, bulk maxp fixed 0x200 | evidence only; native descriptors are new |
+| Stock USB modal screen `0x8001FD7C`, `usb_set_mode` modes LIVE/MSC/CDC, MSC/FAT path | UI + mass storage | NOT reconstructed, not needed (`#MODE` is unsupported natively) |
+| `0x80004278` status leaf | disassembles as constant result | not used (standard MUSB semantics instead) |

@@ -66,4 +66,6 @@ Stock defaults derive a complete acquisition configuration (ARM-model verified).
 ## R12
 Front end, timers, trigger machine (incl. roll) native and model-verified; app gated until front end applied. Open: waveform renderer, RMS/measurements, SPI0 flash read, panel scan, roll readout, calibration load. No physical validation.
 
+*R16 (branch `v10-r16`, experimental): native USB CDC + protocol + PC utility; offline-verified only; `docs/V10_R16_REPORT.md`, `collaboration/V10_R16_COLLABORATION_HANDOFF.md`.*
+
 *R15 (branch `v10-r15`, experimental): core controls, stock measurement engines; `docs/V10_R15_REPORT.md`, `collaboration/V10_R15_COLLABORATION_HANDOFF.md`.*

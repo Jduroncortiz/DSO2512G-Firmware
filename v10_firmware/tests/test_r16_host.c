@@ -236,7 +236,7 @@ static void t_proto(void)
     d += 6; n = (unsigned)(txo + txn - d); CK(n == 12001 && d[12000] == '\n');     /* 2*3000 bytes hex + LF, A buffer then B buffer, no separator (R8.1 layout) */
     CK(hexdec(d, 12000, b) == 6000); for (i = 0; i < 3000; i++) { CK(b[i] == (uint8_t)(i * 3)); CK(b[3000 + i] == (uint8_t)(255 - i)); }
     send("#WAV3,2\n"); CK(!strcmp(txo, "#ERR,UNSUPPORTED\n")); send("#WAV3\n"); CK(!strcmp(txo, "#ERR\n")); send("#WAV3,x\n"); CK(!strcmp(txo, "#ERR\n")); send("#WAV3,1,2\n"); CK(!strcmp(txo, "#ERR\n"));
-    send("#WAV2,1\n"); CK(!strncmp(txo, "#OK,", 4)); d = txo + 4;
+    send("#WAV2,1\n"); CK(!strncmp(txo, "#OK,", 4) && txn == 3047); d = txo + 4;
     { const char *c1 = strchr(d, ','); const char *c2 = c1 ? strchr(c1 + 1, ',') : 0; CK(c1 && c2 && c1 - d == 640 && c2 - c1 - 1 == 1200); CK(strlen(c2 + 1) == 1200 + 1);
       hexdec(d, 640, b); CK(b[0] == 1 && b[2] == 1 && b[1] == 0 && b[319] == 0); hexdec(c1 + 1, 1200, b); CK(b[1] == 1 && b[299] == (uint8_t)299 && b[300] == 1); }
     g_info.run = 0; send("#MEAS,A\n"); CK(strstr(txo, "#OK,MEAS,A,CAP=41,STATE=RETAINED") && strstr(txo, "UNIT=UV,SCALE=NOMINAL") && strstr(txo, "PP=123456") && strstr(txo, "FREQ_UHZ=1000000") && strstr(txo, "TIMING=NOMINAL")); g_info.run = 1;
@@ -252,7 +252,7 @@ static void t_proto(void)
     g_info.set_epoch = 5; send("#WAV3,1\n"); CK(strstr(txo, "LIVE=0,") && strstr(txo, "STATE=RETAINED")); g_info.set_epoch = 0;
     /* single channel: LEN = CNT */
     fill_snap(2, 1, 1500); send("#WAV3,1\n"); CK(strstr(txo, "MASK=1,CNT=1500,LEN=1500,") && strstr(txo, "REF=2,") && strstr(txo, "CAP=41")); d = strstr(txo, ",DATA="); CK(d && (unsigned)(txo + txn - (d + 6)) == 3001);
-    send("#WAV2,1\n"); { const char *c1 = strchr(txo + 4, ','); CK(c1 && strchr(c1 + 1, ',') == 0); }                       /* no CH-B block */
+    send("#WAV2,1\n"); { const char *c1 = strchr(txo + 4, ','); CK(c1 && strchr(c1 + 1, ',') == 0 && txn == 1846); }                       /* no CH-B block */
     /* remote configuration goes through the ops hook only */
     ctl_calls = 0; ctl_ret = DSO_RES_OK;
     send("#TB,+\n"); CK(!strcmp(txo, "#OK\n") && ctl_calls == 1 && ctl_item == DSO_CTL_TIMEBASE && ctl_dir == 1);
