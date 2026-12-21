@@ -89,10 +89,13 @@ Only `nor_ro.c` references SPI0; it issues the single command byte `0x03` (read)
 Power: LRADC init, battery gating, PE11 events and shutdown-request reporting retained; `V10_SHUTDOWN_ENABLE` stays off, latch never released, PE6 meaning unverified.
 Protocol: `docs/V10_NATIVE_PROTOCOL.md` is the authoritative native reference. `tools/dso_pc.py` supports the R21–R25 commands (wav2, freq, auto(denied), gen(status), boot, rec) and requires a real instrument; no simulation; no claim of compatibility with other PC applications; VID/PID 0x0483:0x5740 remains ST's and its distribution restriction is unresolved.
 Reproducible build (`v10_firmware/BUILD.md`, `tools/make_eval_candidate.py`), two clean builds byte-identical, toolchain xPack GCC 14.2.1-1.1:
-| Artifact | Bytes | SHA-256 |
+| Artifact (built from a clean tree, two builds byte-identical) | Bytes | SHA-256 |
 |---|---|---|
-| native app `v10_app.bin` (local only: contains stock-derived tables) | see BUILD_MANIFEST (final values at end of this report) | |
-Final hashes are given in section 14 (filled from the final clean build). Without the stock body the build is smaller and non-equivalent.
+| native app `v10_app.bin` (local only) | 95,336 | `b940aba0da27cc21fdc6e32d6989e57fe91671042f56c4711628e2bddfe1b268` |
+| local candidate `app_candidate.bin` (header + body) | 95,368 | `cb7a7c13b29a1dca9f67454e8398e55309467a678148b9a2d6abc69f20c8a9ac` |
+| DIAG app | 95,624 | `24ae2beb98ae291b9ba28ec421397f59cd3333a8e664103372d1f03092d38401` |
+| DIAG candidate | 95,656 | `7c04d6f58b5071fd8027915fcef049c61ca8a914ac0670ad50f32355f1cec2f4` |
+Stock body `34ea72ac…be9a`; generated resources `lcd_init_seq.c e8ce36f5…`, `gen_rom_table.c 3b95c52a…`, `interp_tab_b.c 82a2b060…`. Without the stock body the build omits local tables and differs (93,440 B text).
 
 ## 12. Hardware qualification, key sheet
 `docs/V10_NATIVE_EVALUATION_PLAN.md` (HW1–HW5, no installation authorized) and `docs/V10_PHYSICAL_KEY_OBSERVATIONS.md`.
@@ -101,5 +104,5 @@ Final hashes are given in section 14 (filled from the final clean build). Withou
 All host suites pass (r16 7,078 checks; r23-app 115; r13app 81; r15meas 215,003; r14meas 7,805; r22-auto 8,635; r23-interp 5,695; r24-norm 5,085; r24-freq 3,425; r24-rec 15; r23-pwrkey 4,000 cases; others as R24), `hosttest-g3` pass, `make all undef-app` "no undefined symbols", stack OK, `audit-ro` OK, `check_dist.py` OK from `v10_firmware/` and repo root, frozen R8.1 hash check 0 differences.
 
 ## 14. Candidate limitations and hashes
-Hashes/sizes: see section 14 appendix generated from `BUILD_MANIFEST.json` (local evaluation directory).
+Hashes/sizes: section 11 and `BUILD_MANIFEST.json` in the local evaluation directory (source commit recorded there; the code is identical in later documentation-only commits).
 Limitations: not hardware validated; boot acceptance unproven; watchdog seconds, PE6, BROM state unknown; no persistent settings; generator state during faults/resets undefined; Limit stale behaviour, stopped-ring re-render, frequency-counter units, relay settling and calibration accuracy hardware-dependent; USB VID/PID unresolved.
