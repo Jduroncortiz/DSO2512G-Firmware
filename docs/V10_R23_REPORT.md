@@ -67,7 +67,7 @@ The R22 baseline was 79,096 B (`8d7238eb…de884`).
 4. `[0x8009E314]` meaning; zoom UI consumers of `s[0x145]`; indicator `0x8002217C`.
 5. Table B only through local generation; otherwise fail closed. `FI_ERR_SHORT` is a deliberate deviation from stock stale reads.
 6. Item-mask → engine gating beyond the `0x1808` test is inference; `s[0x78]` question above.
-7. Electrical front-end settling after relay switching: no stock mechanism exists; physical timing needs separately authorized hardware evidence.
+7. Electrical front-end settling after relay switching: **corrected in R24** — no dedicated settling state machine was *identified* in the stock disassembly (0x8001A1E4 is the PE11 key machine), which does NOT show that the hardware needs no settling. See `docs/V10_R24_REPORT.md` section 9.
 8. `pwrkey.c` intentionally unwired; power-off remains disabled.
 
 ## 11. Secondary items for R24 (not started)

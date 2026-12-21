@@ -127,5 +127,14 @@ SI stock identified, SR reconstructed (decoded), N native, V offline verificatio
 ## R23 updates
 - `0x8001331C` fast-timebase driver, `0x8001058C` trigger probe (STOP branch unmapped), `0x80010720` ef!=0 ring geometry, `0x80010964` alignment, `0x800064E0` polyphase resampler (tables A `0x8002C5C4` public linear, B `0x8002BFB6` local-only): reconstructed in `fast_interp.c`, Unicorn-equal (5692 checks).
 - `0x80022278` zoom second-view builder, `0x8002239C` zoom handler (key `0x8D` = long-press of `0x0D`): native zoom with envelope and interpolation sources; `0x8001C42C` normal sample path, `0x8002217C` indicator, `[0x8009E314]`: unreconstructed.
-- `0x8001A1E4` (previously labelled `0x8001A1F0`) = PE11 key state machine, 15 ms timer `0x80182904`: reconstructed in `pwrkey.c` (unwired). Not front-end settling; no stock settling machine exists.
+- `0x8001A1E4` (previously labelled `0x8001A1F0`) = PE11 key state machine, 15 ms timer `0x80182904`: reconstructed in `pwrkey.c` (unwired). Not a front-end settling machine (R24 correction: this does not show that no settling is needed; see R24 report section 9).
 - `0x800176B4` ef==1 worker branch: engines run on resampled buffers; top/base engine gated by `mask & 0x1808`; CH-B gated by `s[0x78]` (reason open).
+
+## R24 updates
+- `0x8001C42C` -> `0x80010720` (non-fast branch): reconstructed as `norm_src.c` (Unicorn-equal, 1500 cases); used for `s[0xEF]==0 && s[0xF4]==1` main view and zoom second view (`wf_src==4`). Count > 1536 refused.
+- `0x8001058C` STOP branch: hysteresis centre `s[0x136]` (`0x801B20B8+0x36`), latched at RUN->STOP/SINGLE; "STOP" = SINGLE-completion / stop-while-armed path.
+- `s[0xEF]==2` ("Limit", R < 15 samples per screen): `0x800121F4` returns without a display record; native shows no waveform + `LIMIT=1`. Unreachable on the nominal timebase table at nominal rate.
+- `0x8000F3F0` frequency read-out (regs 0x0F bit3 busy, 0x18 counter, 0x19 timeCnt): reconstructed (`freq_cnt.c`), read-only poll, `#FREQ?`, UNIT=UNKNOWN. Caller `0x80010198` amplitude/timer gating not integrated.
+- Saved records: index `0x2F2000` (u16 slot[250], cap, count), data `0x2F3000+slot*0x800`; layout in `saved_rec.h`; stock loader `0x8001BA7C` writes (resets) an invalid index (native never does), writer `0x8001B854`, reader `0x8001EC04`. Key dispatch for save/view not found.
+- Item masks `s[0x78]/s[0xB8]`: reachable values 7 (0 in zoom) so the top/base engine `0x800061AC` is never reached in stock; native shows N/A in that case.
+- `0x8001A1E4` PE11 machine integrated record-only; shutdown never executed.

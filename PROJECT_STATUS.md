@@ -76,3 +76,6 @@ Front end, timers, trigger machine (incl. roll) native and model-verified; app g
 *R16 (branch `v10-r16`, experimental): native USB CDC + protocol + PC utility; offline-verified only; `docs/V10_R16_REPORT.md`, `collaboration/V10_R16_COLLABORATION_HANDOFF.md`.*
 
 *R15 (branch `v10-r15`, experimental): core controls, stock measurement engines; `docs/V10_R15_REPORT.md`, `collaboration/V10_R15_COLLABORATION_HANDOFF.md`.*
+
+## V10-R24
+Branch v10-r24 (local, not pushed): see docs/V10_R24_REPORT.md. Native app 93,768 B; nothing hardware validated.

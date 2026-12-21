@@ -71,3 +71,6 @@ Detailed per-iteration reports are kept verbatim in `docs/history/`.
 
 ## V10-R23 (branch `v10-r23`, unpublished)
 - Native fast-timebase interpolation (Unicorn-equal), native zoom with second view, PE11 key machine reconstruction (not settling), item-mask gating, USB INTERPRAW/BASIS=RESAMPLED/#WAV2,2. Not hardware validated. See `docs/V10_R23_REPORT.md`.
+
+## V10-R24 (branch v10-r24, local, NOT physically validated)
+- Fast-timebase STOP branch, normal-sample source 0x8001C42C, Limit state, zoom two-panel view, frequency counter read-out (read-only), read-only saved-record viewer, probe metadata, item-mask gating, PE11 power-key record-only integration, corrected settling documentation. See docs/V10_R24_REPORT.md.
