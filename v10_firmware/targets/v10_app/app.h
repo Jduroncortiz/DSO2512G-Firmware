@@ -84,7 +84,7 @@ int  app_load_settings(struct app *a, const uint8_t *blob, uint32_t clk_w);
 #define APP_GAP_CALIB       0x04u   /* calibration arrays are stock DEFAULTS (offset 990000, gain 1000): flash record 0x2B1000 not read -> uncalibrated */
 #define APP_GAP_SIGGEN      0x08u   /* regs 0x10/0x11, reg6 bit1/2: provisional signal-source interpretation (I); not written */
 #define APP_GAP_CALVER      0x20u   /* R13: calibration record loaded from flash passed only the single stock range check (word 0x80 in 500..1500); no checksum exists: plausible, NOT verified */
-#define APP_GAP_ROLL        0x10u   /* roll state machine (s[0xED]==1, stock state 3) reconstructed and verified; the roll sample read-out (max/min envelope over the partial window) is an INFERENCE, not verified against a stock roll cycle */
+#define APP_GAP_ROLL        0x10u   /* roll state machine (s[0xED]==1, stock state 3), the 50 ms display pass (envelope read-out, S for s[0xEF]==0&&s[0xF4]==0 which is the only roll-reachable case) and the 200 ms worker fetch (R21, plan Unicorn-equal) are reconstructed; NO hardware roll cycle has ever been observed, so FPGA ring behaviour, timing and raw-sample alignment in roll stay unvalidated */
 /* R13: READ-ONLY persistent data (stock load order: calibration 0x8001AEE8 then settings 0x8001ADDC/0x80012EBC). rd = nor_ro_read-compatible reader (NULL -> gated).
  * Read failure (either record) -> app stays NO_CONFIG (gated, explicit error, nvm_err). Settings marker != 99 -> stock default constants AND stock default calibration
  * (stock does exactly this, then WRITES the defaults back to flash: that write is NOT performed here). Nothing is ever written to flash. */

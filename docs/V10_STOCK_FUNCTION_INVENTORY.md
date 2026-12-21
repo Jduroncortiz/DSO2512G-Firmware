@@ -109,3 +109,9 @@ SI stock identified, SR reconstructed (decoded), N native, V offline verificatio
 - `0x8002239C` zoom key handler (key 0x8D): reconstructed, Unicorn-equal, not wired. Second view `0x80022278/0x800222A0`, indicator `0x8002217C`: unreconstructed.
 - `0x80008430` AUTO timebase stage: reconstructed, not wired. Dispatcher `0x800059xx-0x80005B5C`, `0x80008568`, `0x80008F6C`, `0x80008D90`: unreconstructed.
 - `0x8001331C/0x8001C42C/0x8001058C/0x800064E0`: fast-timebase interpolation buffer producer (earlier "roll ring fetch" label was wrong).
+
+## R21 updates
+- `0x8001747C` worker, roll path: reconstructed natively (`acq_roll_fetch_plan`, `acq_session_roll_fetch`; plan Unicorn-equal, 400 vectors); engines and display already native. Stopped-roll re-run not reproduced (deviation).
+- Main-loop timers `0x8009E864` (50 ms) / `0x8009E870` (200 ms, nested in the display pass): reconstructed in `app.c roll_service`.
+- `0x8001331C/0x8001C42C/0x8001058C/0x800064E0`: independent fast-timebase (EF 1/2) path; not part of roll (derived roll settings always have EF=F4=0). Still unreconstructed.
+- Frequency/duty timing reference: `sb+0x14 = count*25000/n` and `s[0x18]` (S); already used by the native engine call.

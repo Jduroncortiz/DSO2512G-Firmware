@@ -2182,6 +2182,36 @@
    "binary_correspondence": "Unicorn-equal call/state logic (300 vectors)",
    "software_verification": "make hosttest-r20-zoomauto",
    "physical_validation": "none"
+  },
+  {
+   "address": "0x8001747C",
+   "firmware": "stock V10",
+   "name": "acq_roll_fetch_plan / acq_session_roll_fetch",
+   "purpose": "acquisition worker, roll path: ring start, plan, one fpga_sample_read per channel",
+   "v9_correspondence": "unknown",
+   "source_file": "shared_f1c100s/src/acq_session.c",
+   "symbol": "acq_roll_fetch_plan / acq_session_roll_fetch",
+   "dependencies": [],
+   "reconstruction_status": "reconstructed (roll path)",
+   "build_status": "compiled and linked",
+   "binary_correspondence": "400 Unicorn vectors, plan equal",
+   "software_verification": "make hosttest-r21-roll hosttest-r21-app",
+   "physical_validation": "none"
+  },
+  {
+   "address": "0x80015848..0x80015A3C",
+   "firmware": "stock V10",
+   "name": "roll_service",
+   "purpose": "main-loop display pass (50 ms, 0x8009E864) with nested worker (200 ms, 0x8009E870)",
+   "v9_correspondence": "unknown",
+   "source_file": "targets/v10_app/app.c",
+   "symbol": "roll_service",
+   "dependencies": [],
+   "reconstruction_status": "reconstructed",
+   "build_status": "compiled and linked",
+   "binary_correspondence": "static analysis; host-tested control flow",
+   "software_verification": "make hosttest-r21-roll hosttest-r21-app",
+   "physical_validation": "none"
   }
  ],
  "evidence_classes": {

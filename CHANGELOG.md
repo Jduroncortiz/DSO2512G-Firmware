@@ -1,5 +1,8 @@
 # Changelog (technical, user-visible)
 
+## V10-R21 (branch `v10-r21`, unreleased, private, experimental)
+* Native roll acquisition: stock roll worker fetch (plan Unicorn-equal), 50 ms display / 200 ms worker timers, roll display + measurement export over USB (raw samples stay unavailable), partial-window timing suppressed; dist check made launch-directory independent with a hash-pinned exception for the frozen R8.1 payload. NOT physically validated. See `docs/V10_R21_REPORT.md`.
+
 ## V10-R20 (branch `v10-r20`, unreleased, private, experimental)
 * Zoom key `0x8002239C` and AUTO timebase stage `0x80008430` reconstructed (Unicorn-equal, not wired); PE6 startup pulse reproduced; watchdog recovery policy; SCTLR.V cleared in start.S; `make stack-check`; boot0 handover analysis; image tool refuses `eGON.EXE` header magic. Roll, full AUTO, zoom view, timing, front-end bits, saved-image browser remain open (see `docs/V10_R20_REPORT.md`). NOT physically validated.
 
