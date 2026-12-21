@@ -16,6 +16,7 @@ struct dso_info {
     uint8_t phase;                  /* 0 boot, 1 no config, 2 run, 3 fault */
     uint8_t run, mode, chmode, sel, tb_idx, a_vidx, b_vidx, a_cpl, b_cpl, trig_src, trig_sweep, trig_slope, trig_lvl, fe_ready, cal_state, roll, link_ok;
     uint8_t zoom, ztb;   /* R23 zoom (s[0x145], s[0x144]) */
+    uint8_t limit;    /* R24: s[0xEF]==2 (Limit): no display record is built (stock 0x800121F4 returns) */
     uint8_t interp;   /* R23: s[0xEF]==1 resampled display path active */
     uint8_t auto_st, auto_stage, auto_iter, auto_hold; uint32_t auto_runs; int32_t auto_err;   /* R22 read-only AUTO status (no remote activation) */
     int32_t last_err; uint32_t frames, faults, set_epoch, a_vdiv_uv, b_vdiv_uv; int32_t a_pos, b_pos; int64_t hpos_ps; uint64_t tb_ns;

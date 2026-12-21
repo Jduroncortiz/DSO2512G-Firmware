@@ -122,6 +122,18 @@ int main(void)
         CK(nbr > before && a.ses.rec.valid == 1 && a.ses.rec.interp == 0);                           /* display re-fetch happened; the raw capture stays the retained acquisition */
         CK(app_usb_init(&u, &a, now) == 0); app_usb_publish(&u, &a); app_usb_info(&u, &in); CK(in.interp == 0);
     }
+    /* ---- K) R24: Limit mode (s[0xEF]==2): stock builds no display record; native publishes no waveform, flags LIMIT, keeps the raw capture ---- */
+    CK(fresh(&a) == 0); for (unsigned i = 0; i < 60 && a.img[0xEF] != 2; i++) (void)app_ctl_adjust(&a, CTL_TIMEBASE, -1);
+    for (unsigned i = 0; i < 60 && a.img[0xEF] != 2; i++) (void)app_ctl_adjust(&a, CTL_TIMEBASE, 1);
+    if (a.img[0xEF] != 2) { (void)app_ctl_adjust(&a, CTL_CHMODE, 1); for (unsigned i = 0; i < 80 && a.img[0xEF] != 2; i++) (void)app_ctl_adjust(&a, CTL_TIMEBASE, i < 40 ? -1 : 1); }
+    /* Limit (R < 15) is not reachable on the nominal timebase table (tb index 2.. give R >= 15; tb 0..1 are refused by the derive): the application behaviour is tested by setting the
+     * derived mode byte of the live image after a normal capture (control-flow test of the consumer only; the derive itself is covered by the R11 stock-equivalence tests). */
+    CK(warm(&a, 4000)); { uint32_t fr = a.frames; a.img[0xEF] = 2; for (unsigned i = 0; i < 6000 && a.frames == fr; i++) (void)app_step(&a); }
+    if (a.img[0xEF] == 2) {
+        for (unsigned i = 0; i < 4000 && a.frames == 0; i++) (void)app_step(&a);
+        CK(a.frames >= 1 && a.wf_valid == 0 && a.wf_err == APP_ERR_LIMIT && a.fi_valid == 0);
+        CK(app_usb_init(&u, &a, now) == 0); app_usb_publish(&u, &a); app_usb_info(&u, &in); CK(in.limit == 1 && in.interp == 0);
+    } else CK(0);
     printf("R23 fast-timebase app: %d checks, %d failures\n", checks, fails);
     return fails != 0;
 }

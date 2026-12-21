@@ -135,6 +135,7 @@ static int build_waveform(struct app *a, int envelope_only)
     if ((r = wf_valid_window(&w))) return a->wf_err = r;
     for (unsigned i = 0; i < sizeof a->wfa; i++) ((uint8_t *)&a->wfa)[i] = ((uint8_t *)&a->wfb)[i] = 0;
     a->wfb.chan = 1;
+    if (s[0xEF] == 2) return a->wf_err = APP_ERR_LIMIT;                    /* R24: stock 0x80012200 skips the display record in Limit mode; native publishes NO waveform rather than a stale one */
     if (envelope_only && (s[0xEF] != 0 || s[0xF4] != 0)) return a->wf_err = WF_ERR_ROLLSRC;      /* stock selects the buffer fetch for this timebase: not implemented -> no waveform (never an envelope substitute) */
     if (envelope_only || (s[0xEF] == 0 && s[0xF4] == 0)) {
         if ((r = acq_read_maxmin(&a->ses, a->env0, a->env1))) { a->wf_err = r; a->last_err = r; a->faults++; a->st.valid = 0; if (a->ses.state == ACQ_FAULT) a->phase = APP_FAULT; return r; }
