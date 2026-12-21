@@ -38,3 +38,11 @@ int app_gen_key(struct app *a, uint32_t ev)
     default: return 1;                                                                    /* page open: other keys do nothing (no main keys behind the page) */
     }
 }
+/* R18 power model glue: 3 MHz down counter, one sample per second (stock timer 1,000,000 us). Idle counter reset by any key event (I). */
+void app_power_poll(struct app *a)
+{
+    if (!a->bat_read || !a->now) return;
+    if (!a->pw_run) { power_init(&a->pw, a->img[0x10B]); a->pw_t0 = a->now(); a->pw_run = 1; return; }
+    if ((uint32_t)(a->pw_t0 - a->now()) < 3000000u) return;
+    a->pw_t0 = a->now(); a->pw.autooff_en = a->img[0x10B] != 0; power_tick(&a->pw, a->bat_read());
+}

@@ -17,6 +17,7 @@
 #include "meas_time.h"
 #include "meas_stock.h"
 #include "gen.h"
+#include "power.h"
 /* R15: stock measurement engines (0x80006AD4 / 0x800061AC / 0x800066C8) run on the captured sample buffer. valid: voltage engines ran (NOMINAL, calibration gain applied per stock, not physically validated);
  * tim: time results also computed (needs window geometry: G14 = 25000*n/window is INFERENCE, see R15 report). Stale after any settings change (compare wf_epoch). */
 struct app_stock_meas { uint8_t valid, tim; struct meas_stock_out v; struct meas_stock_tb tb; struct meas_stock_fq fq; };
@@ -52,6 +53,7 @@ struct app {
     struct kp kp; struct kp_hw khw; struct acq_timer ktimer; uint8_t kp_on, menu_item, popup; uint32_t b17_clear; uint32_t set_epoch, wf_epoch, key_events, key_last; int ctl_err;
     int cfg_reason;                 /* why the app is still in NO_CONFIG: 0 none, else acq_session/acq_timebase error */
     uint8_t bufA[APP_BUF], bufB[APP_BUF];
+    struct power_state pw; uint32_t pw_t0; uint8_t (*bat_read)(void); uint8_t pw_run;   /* R18: battery model (read-only LRADC sample each second); latch release is NOT wired */
     struct gen_state gen; uint8_t gen_page, gen_cursor, gen_unit; uint32_t gen_ui; int gen_err;   /* R17: generator state (disabled at init); UI value in hundredths of unit, stock 0x80021584 */
     void (*on_capture)(void *ctx, struct app *a); void *on_capture_ctx;   /* R16: called once after every capture whose transfers all succeeded and whose display record + stock measurements were built (USB snapshot publisher); NULL = none */
 };
@@ -60,7 +62,8 @@ struct app {
 enum app_ctl_item { CTL_RUNSTOP, CTL_TIMEBASE, CTL_CHMODE, CTL_A_RANGE, CTL_A_POS, CTL_A_COUPLING, CTL_B_RANGE, CTL_B_POS, CTL_B_COUPLING, CTL_SINGLE, CTL_CHSEL, CTL_TRIG_SRC, CTL_TRIG_MODE, CTL_TRIG_SLOPE, CTL_LEVEL_MODE, CTL_H_POS, CTL_A_PROBE, CTL_B_PROBE, CTL_COUNT };
 int  app_ctl_adjust(struct app *a, unsigned item, int dir);     /* dir = +1 / -1; 0 on success, else error with settings unchanged */
 int  app_gen_key(struct app *a, uint32_t ev);                  /* R17: generator page keys (stock 0x80021584 map); returns 1 when consumed */
-void app_gen_reset(struct app *a);                              /* defaults, output disabled, no hardware access */
+void app_gen_reset(struct app *a);
+void app_power_poll(struct app *a);                             /* R18: once-per-second battery/idle model update; never touches a GPIO */                              /* defaults, output disabled, no hardware access */
 void app_key_event(struct app *a, uint32_t ev);                 /* decoded key event from kp_get_event */
 void app_set_keys(struct app *a, const struct kp_hw *h);        /* enable key scanning (needs app_set_hw) */
 #define APP_ERR_CTL_LIMIT (-61)

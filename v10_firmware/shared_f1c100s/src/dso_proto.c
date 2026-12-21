@@ -138,7 +138,7 @@ static void cmd_status(struct dso_proto *p)
     p->ops->info(p->ops->ctx, &in);
     ws(&o, "#OK,STATUS,PHASE="); ws(&o, in.phase == 2 ? "RUN" : in.phase == 3 ? "FAULT" : in.phase == 1 ? "NOCONFIG" : "BOOT");
     wk(&o, ",RUN=", in.run); wk(&o, ",FE=", in.fe_ready); wki(&o, ",ERR=", in.last_err); wk(&o, ",FRAMES=", in.frames); wk(&o, ",FAULTS=", in.faults);
-    wk(&o, ",SNAP=", id); wk(&o, ",FROZEN=", p->snaps->pinned >= 0 ? 1u : 0u); wk(&o, ",ROLL=", in.roll); wk(&o, ",LINK=", in.link_ok); ws(&o, "\n"); text_done(p, &o);
+    wk(&o, ",SNAP=", id); wk(&o, ",FROZEN=", p->snaps->pinned >= 0 ? 1u : 0u); wk(&o, ",ROLL=", in.roll); wk(&o, ",LINK=", in.link_ok); wk(&o, ",BAT=", in.bat_valid ? in.bat_bar : 0u); wk(&o, ",BATLOW=", in.bat_low); wk(&o, ",AUTOOFF=", in.autooff_due); ws(&o, "\n"); text_done(p, &o);
 }
 static void cmd_gen(struct dso_proto *p)
 {

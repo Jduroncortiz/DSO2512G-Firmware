@@ -29,6 +29,7 @@ static uint32_t pe_rd(void *c) { (void)c; return f1c_pio_read(F1C_PORT_E); }
 static void kdelay(void *c, uint32_t us) { (void)c; (void)f1c_delay_us(us); }
 static void kbeep(void *c, uint32_t d) { (void)c; (void)d; }                  /* stock beeper 0x80005F00 not reconstructed: no sound */
 static const struct kp_hw g_khw = { pe_rd, kdelay, kbeep, 0 };
+static uint8_t bat_rd(void) { return (uint8_t)(f1c_rd32(0x01C2340Cu) & 0x3Fu); }   /* LRADC data0, read-only (stock 0x80014BAC) */
 static int g_uart_ok;
 static void say(const char *s) { if (g_uart_ok) (void)f1c_uart_puts(2, s, POLL); }
 int main(void)
@@ -49,6 +50,7 @@ int main(void)
     say(r ? "FPGA FAIL\r\n" : "FPGA LINK OK\r\n");
     f1c_pio_config(F1C_PORT_D, 0x1800u, F1C_MODE_IN, F1C_PULL_DOWN);              /* PD11/PD12 inputs only, as stock 0x80012520 */
     if (app_usb_init(&g_usb, &g_app, now_fn)) say("USB INACTIVE\r\n"); else say("USB CDC READY (UNVALIDATED)\r\n");      /* R16: failure leaves the instrument running */
+    g_app.bat_read = bat_rd;                                                      /* R18: sampling only; LRADC init (stock 0x80014BC0) and the PE6 latch are NOT executed by this application */
     unsigned last = 0xFFu; uint32_t shown = 0xFFFFFFFFu;
     for (;;) {
         (void)app_step(&g_app);                                                   /* bounded; no-op without configuration */

@@ -156,7 +156,7 @@ static void kp_service(struct app *a)
     if (!a->ktimer.ticks) acq_timer_set(&a->ktimer, a->now(), 15000u);                              /* 0x80012590: timer 0x801828F8, period 0x3A98 */
     kp_step(&a->kp, &a->fe, a->pd, &a->khw, a->img, acq_timer_expired(&a->ktimer, a->now()));
     uint32_t ev = kp_get_event(&a->kp, a->img);
-    if (ev) { a->key_events++; a->key_last = ev; app_key_event(a, ev); }
+    if (ev) { a->key_events++; power_activity(&a->pw); a->key_last = ev; app_key_event(a, ev); }
 }
 void app_set_keys(struct app *a, const struct kp_hw *h) { if (a && h) { a->khw = *h; kp_init(&a->kp); a->ktimer.ticks = 0; a->kp_on = 1; } }
 /* Transactional settings change: derive and validate on the live image, restore everything on failure. */
@@ -266,7 +266,7 @@ void app_key_event(struct app *a, uint32_t ev)
 }
 int app_step(struct app *a)
 {
-    kp_service(a);
+    kp_service(a); app_power_poll(a);
     if (a->phase == APP_RUN && a->use_trig) return step_trig(a);
     if (a->phase != APP_RUN) return a->phase == APP_FAULT ? a->last_err : FPGA_OK;
     int r;
