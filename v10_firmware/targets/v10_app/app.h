@@ -24,6 +24,7 @@
  * tim: time results also computed (needs window geometry: G14 = 25000*n/window is INFERENCE, see R15 report). Stale after any settings change (compare wf_epoch). */
 struct app_stock_meas { uint8_t valid, tim, interp;   /* R23: interp=1 -> engines ran on the RESAMPLED 300-column buffer (stock ef==1 worker 0x800176B4), not on physical samples */
     struct meas_stock_out v; struct meas_stock_tb tb; struct meas_stock_fq fq; };
+#define APP_ERR_ZOOMSRC (-64)   /* zoom second view needs the normal-sample source (0x8001C42C -> 0x8010720 non-fast branch), not reconstructed: refused, never substituted */
 enum app_phase { APP_BOOT = 0, APP_NO_CONFIG, APP_RUN, APP_FAULT };
 #define APP_BUF 3000u
 struct app_raw_stats { int32_t vmin, vmax, sum; uint32_t n; uint8_t valid; uint64_t sumsq; };   /* raw offset-binary codes minus 128 (CH-A buffer); no volts (calibration U). sumsq = sum (code-128)^2 (scale 1, offset 0: NATIVE, not the stock scaled accumulation) */
@@ -38,6 +39,7 @@ struct app {
     uint32_t frames, faults;
     struct app_raw_stats st;
     struct app_stock_meas sm[2]; uint32_t sm_epoch;
+    struct wf_rec zwfa, zwfb; struct fi_work zfw; uint8_t zoom_valid, zoom_src; int zoom_err; uint32_t zoom_epoch, zoom_frames;   /* R23 zoom second view (stock builder 0x80022278, records 0x801B2F2C/0x801B33E2); src 1 envelope, 3 resampled */
     struct fi_work fw; struct fi_state fst; uint8_t fi_valid; int fi_err; uint32_t fi_epoch, fi_runs;   /* R23 fast-timebase (s[0xEF]==1): RESAMPLED display columns fw.outa/outb[0..299]; never raw samples */
     struct meas_nom nom; struct meas_td td; int td_err;   /* R14: NOMINAL (stock default scale, unvalidated) voltages and independent period/duty of the CH-A capture */
     uint8_t img[ACQ_SET_IMG];       /* settings image (R10): flash blob when valid, else stock default constants */
@@ -78,6 +80,7 @@ void app_set_keys(struct app *a, const struct kp_hw *h);        /* enable key sc
 #define APP_ERR_AUTO_BUSY (-62)        /* R22: settings controls are refused while AUTO runs (stock earlier key handlers do not run in s[1]==4: inferred) */
 #define APP_ERR_AUTO_NOT_READY (-63)   /* R22: AUTO refused: hardware not ready / no current valid capture / menu or zoom active */
 int  app_auto_request(struct app *a, int hold);      /* physical key 0x0A (hold = 0) or long press 0x8A (hold = 1); asynchronous: progress in app_step */
+int  app_zoom_key(struct app *a);                   /* R23: stock zoom key 0x8D via the shared settings transaction (APP_ERR_GATED while AUTO runs / outside RUN) */
 int  app_auto_cancel(struct app *a);                 /* stock cancel key 0x0F while AUTO runs */
 void app_auto_service(struct app *a);                /* one bounded step; called from app_step */
 #define APP_LINK_TEST_WORD 0x123456u   /* stock literal at 0x80015974, written to reg 0x11 at 0x800156F8 and read back at 0x80015700 */

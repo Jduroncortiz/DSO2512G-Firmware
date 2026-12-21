@@ -66,6 +66,7 @@ static void stock_meas(struct app *a)
         if (fast) { d = ch ? (a->img[2] == 1 ? a->fw.outb : 0) : a->fw.outa; n = FI_COLS; }   /* stock ef==1 worker 0x800176B4: engines run on the 300-sample resampled buffer */
         const unsigned vo = ch ? 0x90 : 0x4C, po = ch ? (a->img[0] ? 0x98 : 0xC0) : (a->img[0] ? 0x58 : 0x80), go = ch ? 0xBC : 0x7C;
         m->valid = m->tim = 0; m->interp = (uint8_t)fast;
+        if (a->img[0x145]) continue;                                    /* R23: zoom zeroes the measurement-item masks s[0x78]/s[0xB8] (stock 0x8002239C): no measurements while zoomed (inference: engine gating by masks) */
         if (!d || !n || n > APP_BUF || !a->wf_valid) continue;
         { int32_t vd = (int32_t)(uint32_t)rd64i(a->img + vo); int64_t pos = (int64_t)rd64i(a->img + po); uint16_t g = (uint16_t)(a->img[go] | a->img[go + 1] << 8);
           meas_stock_volts_n(d, n, r->stat_max, r->stat_min, vd, pos, g, &m->v);
@@ -158,6 +159,68 @@ static int fast_capture(struct app *a)
     acq_session_fast_end(&a->ses, 1); a->fi_valid = 1; a->fi_epoch = a->set_epoch; a->fi_runs++; a->fi_err = 0;
     return FPGA_OK;
 }
+/* R23 zoom second view (stock 0x80022278): re-derive under the zoom timebase s[0x144] (s[0]=0, s[0x150]=1 during the derivation only), then build the second display record from the
+ * SAME stored acquisition: envelope read-out when the zoom parameters give s[0xEF]==0 && s[0xF4]==0, resampled path when s[0xEF]==1; the normal-sample source (s[0xF4]==1) is not
+ * reconstructed -> APP_ERR_ZOOMSRC. Never display magnification of the main view. Hardware errors fault the session like every other transfer. */
+static void zoom_fill_win(struct wf_win *w, const uint8_t *z, uint8_t mode)
+{
+    w->first = (uint16_t)(z[0xE0] | z[0xE1] << 8); w->last = (uint16_t)(z[0xE2] | z[0xE3] << 8); w->fm_bits = rdw(z + 0xE4); w->mode = mode; w->s1 = z[1]; w->chb = z[2] != 0; w->cal_pass_flag = 0;
+    w->voff[0] = (int32_t)rdw(z + 0x88); w->voff[1] = (int32_t)rdw(z + 0xC8);
+}
+static int build_zoom(struct app *a)
+{
+    uint8_t zi[ACQ_SET_IMG]; struct acq_derive_ram zr = a->ram; struct acq_derive_notes zn = a->notes; struct acq_settings zs; struct wf_win w; int r; const uint8_t mode = a->img[0];
+    a->zoom_valid = 0; a->zoom_err = 0; a->zoom_src = 0;
+    if (a->img[0x145] == 0 || a->img[0xEF] == 2 || a->img[0xED] != 0) return 0;
+    if ((uint16_t)(a->img[0xE2] | a->img[0xE3] << 8) >= FI_COLS) return 0;                      /* stock 0x8002229C: s[0xE2] >= 300 -> no second view */
+    for (unsigned i = 0; i < ACQ_SET_IMG; i++) zi[i] = a->img[i];
+    zi[0x14] = zi[0x144]; zi[0] = 0; zi[0x150] = 1;
+    if ((r = acq_settings_refresh(zi, &zr, &zn))) return a->zoom_err = r;
+    zi[0] = mode; zi[0x150] = 0;
+    acq_settings_view(zi, &zs); zs.cfg.trig_wrap = zr.w8; zs.cfg.mode = mode;
+    zoom_fill_win(&w, zi, mode);
+    if ((r = wf_valid_window(&w))) return a->zoom_err = r;
+    for (unsigned i = 0; i < sizeof a->zwfa; i++) ((uint8_t *)&a->zwfa)[i] = ((uint8_t *)&a->zwfb)[i] = 0;
+    a->zwfb.chan = 1;
+    if (zi[0xEF] == 0 && zi[0xF4] == 0) {
+        if ((r = acq_read_maxmin_cfg(&a->ses, &zs.cfg, a->env0, a->env1))) { a->zoom_err = r; a->last_err = r; a->faults++; if (a->ses.state == ACQ_FAULT) a->phase = APP_FAULT; return r; }
+        if ((r = wf_cols_from_maxmin(&w, a->env0, a->env1, &a->zwfa, &a->zwfb))) return a->zoom_err = r;
+        a->zoom_src = 1;
+    } else if (zi[0xEF] == 1) {
+        struct fi_cfg c; struct fi_state fs = a->fst;
+        c.ns = rdw(zi + 0xF0); c.run = mode != 0; c.chb = zi[2] == 1; c.trig_b = zi[0x40] != 0; c.slope = zi[0x42]; c.level = (int16_t)(uint16_t)(zi[0x48] | zi[0x49] << 8);
+        c.head = a->ses.cfg.ring_head; c.size = zs.cfg.ring_size; c.s38 = (int64_t)rd64i(zi + 0x38); c.tb64 = (int64_t)rd64i(zi + 0x18); c.rate = zs.scale_d0; c.clk = a->clk_w;
+        if ((r = acq_session_fast_begin(&a->ses))) return a->zoom_err = r;
+        r = fi_run(&c, &fs, &a->zfw, fi_fetch_cb, a);
+        if (r == FI_ERR_FETCH) { a->zoom_err = r; a->last_err = a->ses.last_err; a->faults++; if (a->ses.state == ACQ_FAULT) a->phase = APP_FAULT; return a->zoom_err; }
+        acq_session_fast_end(&a->ses, 0);                                               /* restores READY without publishing a capture: the zoom fetch is not an acquisition */
+        if (r) return a->zoom_err = r;
+        w.chb = zi[2] == 1;
+        if ((r = wf_cols_from_buffer(&w, a->zfw.outa, FI_COLS, &a->zwfa))) return a->zoom_err = r;
+        if (w.chb && (r = wf_cols_from_buffer(&w, a->zfw.outb, FI_COLS, &a->zwfb))) return a->zoom_err = r;
+        a->zoom_src = 3; w.chb = zi[2] != 0;
+    } else return a->zoom_err = APP_ERR_ZOOMSRC;
+    wf_rows(&w, &a->zwfa); if (w.chb) wf_rows(&w, &a->zwfb);
+    a->zoom_valid = 1; a->zoom_epoch = a->set_epoch; a->zoom_frames++;
+    return FPGA_OK;
+}
+/* R23 zoom key 0x8D (long press of base key 0x0D): stock handler 0x8002239C reconstructed in zoom_auto.c; the refresh it requests (0x8001D714(0xFF)) is the shared settings transaction. */
+static int ctl_commit(struct app *a, int new_epoch, const uint8_t *simg);
+static void zoom_hk_refresh(void *c, unsigned arg) { (void)arg; ((struct app *)c)->auto_dirty = 2; }      /* marker only: the commit below runs once after the handler returns */
+static void zoom_hk_popup(void *c) { ((struct app *)c)->popup = 1; }
+int app_zoom_key(struct app *a)
+{
+    uint8_t snap[ACQ_SET_IMG]; struct zoom_hooks h; int r;
+    if (!a || a->phase != APP_RUN || a->img[1] == 4 || a->auto_st == APP_AUTO_REQUESTED || a->auto_st == APP_AUTO_RUNNING) return APP_ERR_GATED;
+    for (unsigned i = 0; i < ACQ_SET_IMG; i++) snap[i] = a->img[i];
+    h.refresh = zoom_hk_refresh; h.popup_limit = zoom_hk_popup; h.ctx = a; a->auto_dirty = 0;
+    a->zst.tb_idx = a->img[0x14];
+    (void)zoom_key(a->img, &a->zst, ZOOM_KEY, &h);
+    if (a->auto_dirty != 2) { a->auto_dirty = 0; return 0; }                                    /* declined / popup: image untouched */
+    a->auto_dirty = 0; a->zoom_valid = 0;
+    if ((r = ctl_commit(a, 1, snap))) { a->zst.saved_pos_a = rdw(snap + 0x78); a->zst.saved_pos_b = rdw(snap + 0xB8); return r; }   /* validation failed: image restored */
+    return 0;
+}
 /* R21 roll display/worker pass. Stock main loop (0x80015848-0x80015A3C): while the roll state machine runs (s[0xEC]!=0, s[0xED]!=0) every expiry of the 50 ms timer 0x8009E864
  * builds the display (0x800121F4 -> envelope read-out 0x80011B34 for s[0xEF]==0 && s[0xF4]==0) and, inside that same pass, the worker 0x8001747C runs when the 200 ms timer
  * 0x8009E870 (auto-restarting 0x80001960) has expired and s[0x12D]==0: one fpga_sample_read per channel from the clamped ring start (no setup, no wait), then the measurement
@@ -195,7 +258,7 @@ static int step_trig(struct app *a)
         if (a->img[0xEF] == 1 && a->img[0xED] == 0) { r = fast_capture(a); a->st.valid = 0; a->nom.valid = 0; a->td_err = -1; }   /* R23: resampled path; native raw-sample statistics are not computed on resampled data */
         else { a->fi_valid = 0; r = acq_session_capture(&a->ses); }
         if (r) { a->last_err = r; a->faults++; a->st.valid = 0; a->wf_valid = 0; if (a->ses.state == ACQ_FAULT) a->phase = APP_FAULT; return r; }
-        a->frames++; if (!a->fi_valid) stats(a); (void)build_waveform(a, 0); if (a->phase == APP_FAULT) return a->last_err; stock_meas(a);
+        a->frames++; if (!a->fi_valid) stats(a); (void)build_waveform(a, 0); if (a->phase == APP_FAULT) return a->last_err; (void)build_zoom(a); if (a->phase == APP_FAULT) return a->last_err; stock_meas(a);
         if (a->on_capture) a->on_capture(a->on_capture_ctx, a);
     }
     return FPGA_OK;
@@ -389,6 +452,7 @@ void app_key_event(struct app *a, uint32_t ev)
     case 5: (void)app_ctl_adjust(a, CTL_CHSEL, 1); break;
     case 0x85: (void)app_ctl_adjust(a, CTL_CHMODE, 1); break;
     case 0xD: (void)app_ctl_adjust(a, CTL_TIMEBASE, 1); break;
+    case ZOOM_KEY: (void)app_zoom_key(a); break;                                                      /* R23: stock key code 0x8D = long press of base key 0x0D (physical label unidentified) */
     case 0xC: (void)app_ctl_adjust(a, CTL_TIMEBASE, -1); break;
     case 4: (void)app_ctl_adjust(a, a->img[0x12E] && a->img[2] == 1 ? CTL_B_RANGE : CTL_A_RANGE, 1); break;
     case 0xB: (void)app_ctl_adjust(a, a->img[0x12E] && a->img[2] == 1 ? CTL_B_RANGE : CTL_A_RANGE, -1); break;

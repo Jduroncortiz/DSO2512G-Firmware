@@ -1,6 +1,6 @@
 #include "dso_proto.h"
 enum { K_NONE = 0, K_TEXT, K_WAV3, K_WAV2 };
-enum { S_A = 0, S_B, S_W2HDR, S_W2A, S_W2B };
+enum { S_A = 0, S_B, S_W2HDR, S_W2A, S_W2B, S_W2ZA, S_W2ZB };
 struct w { char *p, *e; int ovf; };
 static void wc(struct w *o, char c) { if (o->p < o->e) *o->p++ = c; else o->ovf = 1; }
 static void ws(struct w *o, const char *s) { while (*s) wc(o, *s++); }
@@ -36,6 +36,8 @@ static uint8_t byte_at(const struct dso_snap *s, uint8_t src, uint32_t i, const 
     case S_B: return s->b[i];
     case S_W2HDR: return i == 0 ? s->run : (i == 2 ? (uint8_t)((s->mask & 2u) ? 1u : 0u) : 0u);        /* R8.1: byte 0 run state, byte 2 CH-B enable, rest 0 */
     case S_W2A: return i < SNAP_COLS ? s->row_lo[0][i] : s->row_hi[0][i - SNAP_COLS];
+    case S_W2ZA: return i < SNAP_COLS ? s->zrow_lo[0][i] : s->zrow_hi[0][i - SNAP_COLS];
+    case S_W2ZB: return i < SNAP_COLS ? s->zrow_lo[1][i] : s->zrow_hi[1][i - SNAP_COLS];
     default: (void)hi; return i < SNAP_COLS ? s->row_lo[1][i] : s->row_hi[1][i - SNAP_COLS];
     }
 }
@@ -92,15 +94,16 @@ static void cmd_wave2(struct dso_proto *p, const char *a1, const char *a2)
 {
     uint32_t v; const struct dso_snap *s; struct dso_info in; struct w o = { p->buf, p->buf + DSO_BUF, 0 };
     if (!a1 || a2 || !dso_parse_u32(a1, &v)) { reply(p, "#ERR\n"); return; }
-    if (v != 1u) { reply(p, "#ERR,UNSUPPORTED\n"); return; }
+    if (v != 1u && v != 2u) { reply(p, "#ERR,UNSUPPORTED\n"); return; }
     p->ops->info(p->ops->ctx, &in);
     if (in.phase == 3) { reply(p, "#ERR,UNAVAILABLE,FAULT\n"); return; }
     if (!(s = dso_snap_acquire(p->snaps))) { reply(p, "#ERR,UNAVAILABLE,NODATA\n"); return; }
+    if (v == 2u && !s->zoom_ok) { dso_snap_release(p->snaps); reply(p, "#ERR,UNAVAILABLE,NOZOOM\n"); return; }   /* R23: WAV2,2 = zoom second view (display rows only) */
     if (in.roll && !s->roll) { dso_snap_release(p->snaps); reply(p, "#ERR,UNAVAILABLE,ROLL\n"); return; }   /* R21: while rolling only a roll capture may be exported (never a pre-roll one) */
     if (!s->disp_ok) { dso_snap_release(p->snaps); reply(p, "#ERR,UNAVAILABLE,NODISPLAY\n"); return; }
     ws(&o, "#OK,");
-    p->n_grp = 0; p->grp_src[0] = S_W2HDR; p->grp_len[0] = 320; p->grp_src[1] = S_W2A; p->grp_len[1] = 2u * SNAP_COLS; p->n_grp = 2;
-    if (s->mask & 2u) { p->grp_src[2] = S_W2B; p->grp_len[2] = 2u * SNAP_COLS; p->n_grp = 3; }
+    p->n_grp = 0; p->grp_src[0] = S_W2HDR; p->grp_len[0] = 320; p->grp_src[1] = v == 2u ? S_W2ZA : S_W2A; p->grp_len[1] = 2u * SNAP_COLS; p->n_grp = 2;
+    if (s->mask & 2u) { p->grp_src[2] = v == 2u ? S_W2ZB : S_W2B; p->grp_len[2] = 2u * SNAP_COLS; p->n_grp = 3; }
     p->exp_seq++; begin_wave(p, s, &o, K_WAV2);
 }
 static void cmd_meas(struct dso_proto *p, const char *a1)
@@ -140,7 +143,7 @@ static void cmd_status(struct dso_proto *p)
     p->ops->info(p->ops->ctx, &in);
     ws(&o, "#OK,STATUS,PHASE="); ws(&o, in.phase == 2 ? "RUN" : in.phase == 3 ? "FAULT" : in.phase == 1 ? "NOCONFIG" : "BOOT");
     wk(&o, ",RUN=", in.run); wk(&o, ",FE=", in.fe_ready); wki(&o, ",ERR=", in.last_err); wk(&o, ",FRAMES=", in.frames); wk(&o, ",FAULTS=", in.faults);
-    wk(&o, ",SNAP=", id); wk(&o, ",FROZEN=", p->snaps->pinned >= 0 ? 1u : 0u); wk(&o, ",ROLL=", in.roll); wk(&o, ",LINK=", in.link_ok); wk(&o, ",BAT=", in.bat_valid ? in.bat_bar : 0u); wk(&o, ",BATLOW=", in.bat_low); wk(&o, ",AUTOOFF=", in.autooff_due); if (in.interp) ws(&o, ",INTERP=1"); ws(&o, "\n"); text_done(p, &o);
+    wk(&o, ",SNAP=", id); wk(&o, ",FROZEN=", p->snaps->pinned >= 0 ? 1u : 0u); wk(&o, ",ROLL=", in.roll); wk(&o, ",LINK=", in.link_ok); wk(&o, ",BAT=", in.bat_valid ? in.bat_bar : 0u); wk(&o, ",BATLOW=", in.bat_low); wk(&o, ",AUTOOFF=", in.autooff_due); if (in.interp) ws(&o, ",INTERP=1"); if (in.zoom) { wk(&o, ",ZOOM=1,ZTB=", in.ztb); } ws(&o, "\n"); text_done(p, &o);
 }
 static void cmd_auto(struct dso_proto *p)
 {

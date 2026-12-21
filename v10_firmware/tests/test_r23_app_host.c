@@ -54,6 +54,29 @@ int main(void)
     }
     /* ---- E) normal timebases keep the raw path ---- */
     CK(fresh(&a) == 0 && warm(&a, 4000) && a.img[0xEF] == 0 && a.fi_valid == 0 && a.ses.rec.valid == 1 && a.ses.rec.interp == 0 && a.wf_src != 3);
+    /* ---- F) zoom (key 0x8D): shared settings transaction, second view from the stored acquisition, measurement suppression, exact restore on exit ---- */
+    CK(fresh(&a) == 0 && warm(&a, 4000));
+    { uint32_t m78 = (uint32_t)a.img[0x78] | (uint32_t)a.img[0x79] << 8 | (uint32_t)a.img[0x7A] << 16 | (uint32_t)a.img[0x7B] << 24; uint8_t tb = a.img[0x14]; uint32_t ep = a.set_epoch;
+      CK(m78 != 0 && a.img[0x145] == 0);
+      app_key_event(&a, ZOOM_KEY);
+      if (tb <= 0x18u) {
+          CK(a.img[0x145] == 1 && a.img[0x78] == 0 && a.img[0x79] == 0 && a.img[0x144] == (uint8_t)(a.img[0x14] - 3u) && a.set_epoch == ep + 1 && a.zoom_valid == 0);
+          CK(warm(&a, 4000));
+          for (unsigned i = 0; i < 4000 && !(a.zoom_valid || a.zoom_err); i++) (void)app_step(&a);
+          CK(a.zoom_valid ? (a.zoom_src == 1 || a.zoom_src == 3) && a.zoom_epoch == a.set_epoch : a.zoom_err != 0);                    /* second view or an explicit refusal, never a substitute */
+          printf("info: default zoom tb=%u ztb=%u ef=%u f4=%u zoom_valid=%u src=%u err=%d\n", a.img[0x14], a.img[0x144], a.img[0xEF], a.img[0xF4], a.zoom_valid, a.zoom_src, a.zoom_err);
+          CK(a.sm[0].valid == 0 && a.sm[1].valid == 0);                                                                              /* measurements suppressed while zoomed */
+          CK(app_usb_init(&u, &a, now) == 0); app_usb_publish(&u, &a); CK(u.snaps.latest >= 0 && u.snaps.slot[u.snaps.latest].zoom == 1 && u.snaps.slot[u.snaps.latest].ztb == a.img[0x144]);
+          CK(u.snaps.slot[u.snaps.latest].zoom_ok == a.zoom_valid);
+          app_usb_info(&u, &in); CK(in.zoom == 1 && in.ztb == a.img[0x144]);
+          app_key_event(&a, ZOOM_KEY);                                                                                                 /* leave */
+          CK(a.img[0x145] == 0 && ((uint32_t)a.img[0x78] | (uint32_t)a.img[0x79] << 8 | (uint32_t)a.img[0x7A] << 16 | (uint32_t)a.img[0x7B] << 24) == m78 && a.zoom_valid == 0);
+      }
+      /* declined: timebase too slow for zoom -> popup, no change */
+      CK(fresh(&a) == 0); a.img[0x14] = 0x1C; { uint8_t before[ACQ_SET_IMG]; memcpy(before, a.img, sizeof before); app_key_event(&a, ZOOM_KEY); CK(a.img[0x145] == 0 && !memcmp(before, a.img, 0x145)); }
+      /* gated while AUTO is requested */
+      CK(fresh(&a) == 0 && warm(&a, 4000)); app_key_event(&a, AUTO_KEY_START); CK(app_zoom_key(&a) == APP_ERR_GATED && a.img[0x145] == 0);
+    }
     printf("R23 fast-timebase app: %d checks, %d failures\n", checks, fails);
     return fails != 0;
 }

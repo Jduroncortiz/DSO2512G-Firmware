@@ -47,5 +47,6 @@ int  acq_session_fast_fetch(struct acq_session *s, uint8_t *dst, uint32_t start,
 void acq_session_fast_end(struct acq_session *s, int ok);
 int  acq_session_clear_fault(struct acq_session *s);                   /* FAULT -> READY (config retained) */
 const uint8_t *acq_session_samples(const struct acq_session *s, unsigned ch, uint32_t *n);   /* NULL unless rec.valid */
+int  acq_read_maxmin_cfg(struct acq_session *s, const struct acq_cfg *c, uint8_t *pass0, uint8_t *pass1);   /* R23: same read-out with a caller-derived configuration (zoom second view, stock 0x80022278 -> 0x80011B34 under the zoom timebase parameters) */
 int  acq_read_maxmin(struct acq_session *s, uint8_t *pass0, uint8_t *pass1);   /* 0x80011B34 raw readout: 2 passes of 2*n bytes (n<=500) */
 #endif

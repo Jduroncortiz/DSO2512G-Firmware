@@ -28,6 +28,8 @@ void app_usb_publish(void *ctx, struct app *a)
         s->stat_max[i] = r->stat_max; s->stat_min[i] = r->stat_min; copy(s->row_lo[i], r->row_lo, SNAP_COLS); copy(s->row_hi[i], r->row_hi, SNAP_COLS);
     }
     s->disp_ok = a->wf_valid && a->wf_epoch == a->set_epoch;
+    s->zoom = im[0x145] != 0; s->ztb = im[0x144]; s->zoom_ok = (uint8_t)(s->zoom && a->zoom_valid && a->zoom_epoch == a->set_epoch);
+    for (i = 0; i < 2; i++) { const struct wf_rec *zr = i ? &a->zwfb : &a->zwfa; s->zstat_max[i] = zr->stat_max; s->zstat_min[i] = zr->stat_min; copy(s->zrow_lo[i], zr->row_lo, SNAP_COLS); copy(s->zrow_hi[i], zr->row_hi, SNAP_COLS); }
     if (!fast) { copy(s->a, pa, n); if (pb) copy(s->b, pb, n); }                 /* fast: resampled bytes are NOT copied into the raw sample slots */
     dso_snap_commit(&u->snaps);
 }
@@ -41,7 +43,7 @@ void app_usb_info(void *ctx, struct dso_info *o)
     o->phase = (uint8_t)a->phase; o->run = im[0]; o->mode = im[0]; o->chmode = im[2]; o->sel = im[0x12E]; o->tb_idx = im[0x14]; o->a_vidx = im[0x4A]; o->b_vidx = im[0x8C]; o->a_cpl = im[0x74]; o->b_cpl = im[0xB4];
     o->trig_src = im[0x40]; o->trig_sweep = im[0x41]; o->trig_slope = im[0x42]; o->trig_lvl = im[0x43]; o->fe_ready = a->fe_ready; o->cal_state = a->nvm_cal_state == NVM_CAL_RECORD_UNVERIFIED ? 1u : 0u;
     o->auto_st = a->auto_st; o->auto_stage = a->asb.disp; o->auto_iter = a->asb.iter; o->auto_hold = a->auto_hold; o->auto_runs = a->auto_runs; o->auto_err = a->auto_err;
-    o->roll = im[0xED] != 0; o->interp = im[0xEF] == 1 && a->fi_valid && a->fi_epoch == a->set_epoch; o->link_ok = a->link_ok != 0; o->last_err = a->last_err; o->frames = a->frames; o->faults = a->faults; o->set_epoch = a->set_epoch;
+    o->roll = im[0xED] != 0; o->zoom = im[0x145] != 0; o->ztb = im[0x144]; o->interp = im[0xEF] == 1 && a->fi_valid && a->fi_epoch == a->set_epoch; o->link_ok = a->link_ok != 0; o->last_err = a->last_err; o->frames = a->frames; o->faults = a->faults; o->set_epoch = a->set_epoch;
     o->a_vdiv_uv = g32(im, 0x4C); o->b_vdiv_uv = g32(im, 0x90); o->a_pos = (int32_t)g32(im, 0x50); o->b_pos = (int32_t)g32(im, 0x94); o->hpos_ps = (int64_t)g64(im, 0x20); o->tb_ns = g64(im, 0x18);
 }
 int app_usb_ctl(void *ctx, unsigned item, int dir)

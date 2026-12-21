@@ -117,11 +117,11 @@ const uint8_t *acq_session_samples(const struct acq_session *s, unsigned ch, uin
     if (n) *n = s->rec.count;
     return s->buf[ch];
 }
-int acq_read_maxmin(struct acq_session *s, uint8_t *p0, uint8_t *p1)
+int acq_read_maxmin(struct acq_session *s, uint8_t *p0, uint8_t *p1) { return s ? acq_read_maxmin_cfg(s, &s->cfg, p0, p1) : FPGA_ERR_RANGE; }
+int acq_read_maxmin_cfg(struct acq_session *s, const struct acq_cfg *c, uint8_t *p0, uint8_t *p1)
 {
     uint8_t *dst[2]; dst[0] = p0; dst[1] = p1;
-    if (!s || !s->ops || s->state != ACQ_READY) return s ? FPGA_ERR_STATE : FPGA_ERR_RANGE;
-    const struct acq_cfg *c = &s->cfg;
+    if (!s || !s->ops || !c || s->state != ACQ_READY) return s ? FPGA_ERR_STATE : FPGA_ERR_RANGE;
     uint32_t len = 2u * ((uint32_t)((uint32_t)c->win_last - (uint32_t)c->win_first) + 1u);
     if (!p0 || !p1 || len > 1000u) return FPGA_ERR_RANGE;                      /* stock 0x80015344 silently returns when len > 1000 */
     for (unsigned pass = 0; pass < 2; pass++) {

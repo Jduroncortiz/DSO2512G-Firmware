@@ -20,6 +20,8 @@ struct dso_snap {
     uint32_t a_vdiv_uv, b_vdiv_uv, g14;
     int64_t  a_pos_uv, b_pos_uv, hpos_ps; uint64_t tb_ns;
     uint8_t  trig_code;
+    uint8_t  zoom, zoom_ok, ztb;     /* R23: zoom active (s[0x145]); zoom_ok = second-view rows valid for this capture; ztb = zoom timebase index s[0x144] */
+    uint8_t  zstat_max[2], zstat_min[2], zrow_lo[2][SNAP_COLS], zrow_hi[2][SNAP_COLS];   /* second-view display record fields (stock records 0x801B2F2C / 0x801B33E2) */
     uint8_t  interp;                 /* R23: buffers/columns come from the fast-timebase RESAMPLER (s[0xEF]==1): display data, never raw ADC samples; raw export refused */
     uint8_t  roll, partial;          /* R21: capture produced by the roll worker fetch; partial = roll window not yet full (timing unavailable) */
     struct dso_snap_meas m[2];
