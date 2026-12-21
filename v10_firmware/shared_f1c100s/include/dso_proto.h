@@ -11,6 +11,7 @@ enum dso_ctl_item { DSO_CTL_RUNSTOP = 0, DSO_CTL_TIMEBASE, DSO_CTL_CHMODE, DSO_C
                     DSO_CTL_SINGLE, DSO_CTL_CHSEL, DSO_CTL_TRIG_SRC, DSO_CTL_TRIG_SWEEP, DSO_CTL_TRIG_SLOPE, DSO_CTL_LEVEL_MODE, DSO_CTL_H_POS, DSO_CTL_COUNT };   /* same order as app_ctl_item */
 enum dso_ctl_res { DSO_RES_OK = 0, DSO_RES_LIMIT, DSO_RES_GATED, DSO_RES_REFUSED, DSO_RES_UNSUPPORTED };
 struct dso_info {
+    uint8_t gen_en, gen_type; int32_t gen_fault; uint32_t gen_freq01, gen_duty, gen_amp;   /* R17 read-only generator status (no remote control exists) */
     uint8_t phase;                  /* 0 boot, 1 no config, 2 run, 3 fault */
     uint8_t run, mode, chmode, sel, tb_idx, a_vidx, b_vidx, a_cpl, b_cpl, trig_src, trig_sweep, trig_slope, trig_lvl, fe_ready, cal_state, roll, link_ok;
     int32_t last_err; uint32_t frames, faults, set_epoch, a_vdiv_uv, b_vdiv_uv; int32_t a_pos, b_pos; int64_t hpos_ps; uint64_t tb_ns;

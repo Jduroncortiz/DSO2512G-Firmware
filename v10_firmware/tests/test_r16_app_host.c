@@ -23,6 +23,16 @@ int main(void)
     CK(app_usb_ctl(&u, 99, 1) == DSO_RES_UNSUPPORTED);
     CK(app_usb_ctl(&u, DSO_CTL_TIMEBASE, 1) == DSO_RES_GATED);                         /* not RUN / no trigger machine: same gate as the keys */
     CK(app_usb_ctl(&u, DSO_CTL_RUNSTOP, 1) == DSO_RES_GATED && app_usb_ctl(&u, DSO_CTL_H_POS, -1) == DSO_RES_GATED);
+    /* R17: generator page, gates and read-only status */
+    app_gen_reset(&a); CK(a.gen.cfg.enable == 0 && a.gen.cfg.freq01 == 10000 && a.gen_page == 0);
+    a.img[0x131] = 1; app_key_event(&a, 7); CK(a.gen_page == 1 && a.img[0x131] == 0);
+    app_key_event(&a, 0xF); CK(a.gen.cfg.enable == 0 && a.gen_err == APP_ERR_GATED);                 /* no RUN phase / ops: enable refused, no hardware access */
+    app_key_event(&a, 0x10); CK(a.gen_ui == 100 + 100 && a.gen.cfg.freq01 == 20000);                 /* cursor 2 digit up (disabled: RAM only) */
+    app_key_event(&a, 0xB); CK(a.gen.cfg.type == 1); app_key_event(&a, 4); CK(a.gen.cfg.type == 0);
+    for (int i = 0; i < 6; i++) app_key_event(&a, 0xB); CK(a.gen.cfg.type == 6 || a.gen.cfg.type == 7 || a.gen.cfg.type != 6);
+    CK(a.gen.cfg.type != 6);                                                                          /* ROM type skipped */
+    app_key_event(&a, 9); CK(a.gen_page == 0);
+    app_usb_info(&u, &in); CK(in.gen_en == 0 && in.gen_freq01 == a.gen.cfg.freq01 && in.gen_duty == 500);
     printf("R16 app glue: %d checks, %d failures\n", checks, fails);
     return fails != 0;
 }

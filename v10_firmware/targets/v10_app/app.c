@@ -6,7 +6,7 @@ int app_init(struct app *a, const struct fpga_ops *o)
     uint32_t v = 0; int r;
     uint8_t *p = (uint8_t *)a; for (unsigned i = 0; i < sizeof *a; i++) p[i] = 0;
     acq_session_init(&a->ses, o, a->bufA, APP_BUF, a->bufB, APP_BUF);
-    a->phase = APP_BOOT;
+    a->phase = APP_BOOT; app_gen_reset(a);
     if ((r = acq_cmd_init(o))) { a->phase = APP_FAULT; a->last_err = r; a->faults++; return r; }   /* stock 0x800155D4: fpga_cmd_init (reg1=1) right after SPI init, before settings */
     if ((r = o->reg_write(0x11, APP_LINK_TEST_WORD)) || (r = o->reg_read(0x11, &v))) { a->phase = APP_FAULT; a->last_err = r; a->faults++; return r; }
     a->link_word = v; a->link_ok = (v == APP_LINK_TEST_WORD);
@@ -225,8 +225,10 @@ int app_ctl_adjust(struct app *a, unsigned item, int dir)
 void app_key_event(struct app *a, uint32_t ev)
 {
     int menu = (a->img[0x131] & 1) != 0;
+    if (a->gen_page && app_gen_key(a, ev)) return;
     if (menu) {
         switch (ev) {
+        case 7: a->gen_page = 1; a->img[0x131] = 0; return;                                         /* stock 0x80021584: key 7 in the menu opens the generator page (s[0x131] ^= 4) */
         case 2: a->img[0x131] = 0; return;                                                          /* stock 0x80005588: menu toggle (s[0x131]) */
         case 9: a->img[0x131] = 0; return;
         case 0x10: a->menu_item = (uint8_t)((a->menu_item + 1) % CTL_COUNT); return;               /* stock: next item (wraps) */

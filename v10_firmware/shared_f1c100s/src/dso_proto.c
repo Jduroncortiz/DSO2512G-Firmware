@@ -139,6 +139,11 @@ static void cmd_status(struct dso_proto *p)
     wk(&o, ",RUN=", in.run); wk(&o, ",FE=", in.fe_ready); wki(&o, ",ERR=", in.last_err); wk(&o, ",FRAMES=", in.frames); wk(&o, ",FAULTS=", in.faults);
     wk(&o, ",SNAP=", id); wk(&o, ",FROZEN=", p->snaps->pinned >= 0 ? 1u : 0u); wk(&o, ",ROLL=", in.roll); wk(&o, ",LINK=", in.link_ok); ws(&o, "\n"); text_done(p, &o);
 }
+static void cmd_gen(struct dso_proto *p)
+{
+    struct dso_info in; struct w o = { p->buf, p->buf + DSO_BUF, 0 }; p->ops->info(p->ops->ctx, &in);
+    ws(&o, "#OK,GEN,READONLY=1"); wk(&o, ",EN=", in.gen_en); wk(&o, ",TYPE=", in.gen_type); wk(&o, ",FREQ01=", in.gen_freq01); wk(&o, ",DUTY=", in.gen_duty); wk(&o, ",AMP=", in.gen_amp); wki(&o, ",FAULT=", in.gen_fault); ws(&o, "\n"); text_done(p, &o);
+}
 static int dirarg(const char *a) { return (a && a[0] == '+' && !a[1]) ? 1 : (a && a[0] == '-' && !a[1]) ? -1 : 0; }
 static void do_ctl(struct dso_proto *p, unsigned item, int dir)
 {
@@ -155,6 +160,8 @@ static void handle(struct dso_proto *p, char *l)
     if (eq(l, "#VER") && !a1) { reply(p, "#OK,V10-NATIVE R16 PROTO=2 EXPERIMENTAL\n"); return; }          /* distinct from the modified-stock string "V2.0.5-III G3-USB-0.2 EXPERIMENTAL" */
     if (eq(l, "#CAPS") && !a1) { reply(p, "#OK,CAPS,PROTO=2,FW=V10-NATIVE-R16,CMDS=VER|CAPS|STATUS|SET?|MEAS|WAV2|WAV3|FREEZE|UNFREEZE|KEY|RUN|STOP|SINGLE|TB|CHSEL|CHMODE|RANGE|POS|CPL|TRIG|HPOS,WAV3=1,WAV2=1,ENC=U8OFF128,MAXCNT=3000,UNSUPPORTED=MODE|MEM|FLASH|FPGA|CAL|RAWROLL\n"); return; }
     if (eq(l, "#STATUS") && !a1) { cmd_status(p); return; }
+    if (eq(l, "#GEN?") && !a1) { cmd_gen(p); return; }
+    if (eq(l, "#GEN")) { reply(p, "#ERR,DENIED\n"); return; }                /* no remote generator control in R17 */
     if (eq(l, "#SET?") && !a1) { cmd_set(p); return; }
     if (eq(l, "#MEAS") && !a2) { cmd_meas(p, a1); return; }
     if (eq(l, "#WAV3")) { cmd_wave3(p, a1, a2); return; }

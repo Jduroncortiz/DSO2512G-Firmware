@@ -1,0 +1,3 @@
+# V10-R17 collaboration handoff
+Common V9/V10 candidates (FPGA-independent): window/decimation arithmetic (`acq_plan`), generator table builder and amplitude scaling (`gen_table_build`), freq/duty word encodings, generator key/page logic. FPGA-specific: reg 0x10/0x11, reg6 bits 1/2, shared reg6 shadow ownership.
+Open for the other side to cross-check: probe field semantics (s[0x75]/s[0xB5] 0/1/2), whether V9 has a generator and the same 125 MHz / 28-bit accumulator, roll ring addressing, AUTO stage 2. Nothing is copied from third-party sources; no licences assigned. Credits unchanged (skysurf, H1BAN, Tim Schuerewegen, fpv191). Files: `docs/V10_R17_REPORT.md`, inventory R17 section, `tests/emu_diff_r17_gen.py`.

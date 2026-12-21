@@ -1,5 +1,8 @@
 # Changelog (technical, user-visible)
 
+## V10-R17 (branch `v10-r17`, unreleased, private, experimental)
+* Native signal generator (local page, disabled by default, bit-exact table builder vs stock under Unicorn), read-only `#GEN?`, LCD status line. Probe, zoom and AUTO traced and documented, not integrated. NOT physically validated. See `docs/V10_R17_REPORT.md`.
+
 ## V10-R16 (branch `v10-r16`, unreleased, private, experimental)
 * Native USB device subsystem in the standalone V10 app: MUSB driver (polled), CDC-ACM transport, coherent snapshot contract, native command protocol PROTO=2 (R8.1 subset + CAPS/STATUS/SET?/MEAS + remote configuration through the physical-key control path), PC utility `tools/dso_pc.py`.
 * Main-loop 20 ms blocking delay replaced by a bounded USB-servicing wait. No stock code, no stock USB screen, no modified-stock revision. NOT physically validated; no USB enumeration has ever run on hardware.
