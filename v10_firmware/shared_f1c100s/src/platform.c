@@ -28,7 +28,7 @@ void plat_latch_assert(void) { f1c_pio_set(F1C_PORT_E, 0x40u); f1c_pio_config(F1
 void plat_latch_release(void) { f1c_pio_clear(F1C_PORT_E, 0x40u); }
 void plat_vectors_image(uint32_t v[16], const uint32_t addr[8])
 {
-    for (unsigned i = 0; i < 8; i++) { v[i] = 0xE59FF018u; v[8 + i] = addr[i]; }   /* ldr pc, [pc, #0x18]; literal pool at +0x20 (stock layout, slot 5 reserved) */
+    for (unsigned i = 0; i < 8; i++) { v[i] = 0xE59FF018u; v[8 + i] = addr[i]; }   /* ldr pc, [pc, #0x18]; literal pool at +0x20. DEVIATION: stock slot 0 is a branch and slot 5 a NOP; native uses ldr pc in all 8 slots */
 }
 void plat_exception(uint32_t kind, uint32_t lr) { plat_last_exception[0] = kind; plat_last_exception[1] = lr; for (;;) { } }   /* no watchdog feed: the stock watchdog policy resets the unit */
 #ifdef __arm__

@@ -93,3 +93,14 @@ SI stock identified, SR reconstructed (decoded), N native, V offline verificatio
 | SD/MMC and USB mass storage | SI: strings `SD_info->diskSize`, `mmc%d` errors (`0x80019594`), "Copy firmware to udisk" (`0x8000E9C4`), "Reload fpga firmware" | none | | a stock SD host driver exists; scope not traced |
 | Cursors, math, reference waveforms, language menu | no strings or handlers found by string scan of the body (not proof of absence) | none | | |
 | Zoom, AUTO setup, roll ring fetch, `s[0xEF]==1` path, front-end bits 14/15/23, key 9 | unchanged from R17 | not implemented | | remaining for R19 |
+
+## R19 additions (platform / boot)
+| Stock | Native | Status |
+|---|---|---|
+| `0x80000000` startup | `targets/v10_app/start.S` | native; stacks/vectors deviate in detail |
+| `0x80003254` CPU PLL | `plat_clock_init` | exact sequence (Unicorn) |
+| `0x8001D5DC` MMU | `plat_mmu_table`, `plat_mmu_enable` | table exact; enable ARM-only |
+| `0x800047C4` / `0x800047F8` watchdog | `plat_wdog_enable` / `plat_wdog_feed` | exact (enable: documented deviation) |
+| `0x80014BC0` LRADC init | `plat_lradc_init` | exact |
+| `0x8001A17C` / `0x8001D6F4` PE6 | `plat_latch_assert` / `plat_latch_release` | role U; order deviates |
+| `0x80019E7C` / `0x8001A070` shutdown tails | `lifecycle.c` | ordering only, opt-in, no save |

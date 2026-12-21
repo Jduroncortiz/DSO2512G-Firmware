@@ -1,15 +1,24 @@
-# V10 standalone boot dependency inventory (for R19)
-Evidence: stock body (648,160 B, SHA-256 `34ea72ac...6be9a`) and its 32-byte header (`EXE`, type 3, size 0x9E400, `EXEC`). No full-flash image is produced; no boot binary is modified.
-| Item | Stock evidence | Native status |
-|---|---|---|
-| Image header / load | header `EXE` + size, body loaded at `0x80000000` by an earlier boot stage (not in the body) | native links at `0x80000000` (RAM 256 KiB); no header generated (`v10_app.bin` is raw) |
-| Entry / startup `0x80000000` | sets SP for UND `0x81FB5000`, ABT `0x81FC1800`, IRQ `0x81FDA800`, FIQ `0x81FE7000`, SYS `0x82000000`, SVC `0x81FF3800`; clears SCTLR V bit; copies a vector block (`0x80000C90`) to 0 (or `0xFFFF0000`) ; then relocation/BSS code | native `start.S` sets only its own stack (top of 256 KiB, 4 KiB); no vectors, no IRQ, no MMU/cache setup: relies on the boot state (UNVERIFIED) |
-| RAM range | stock uses RAM up to `0x82000000` (32 MiB DRAM); stock RW image at `0x8009E094` (decompressed) | native uses the first 256 KiB only; DRAM controller is assumed initialised by boot0 |
-| Compression | stock RW data is compressed (decompressed image used for analysis) | not needed: native is uncompressed |
-| Clock / PLL | stock `0x80003F90`, `0x800207D8` (CCU) and timer-1 init `0x8001D970` | native programs timer 1 only; CPU clock assumed 408 MHz (`STOCK_CPU_HZ`) from boot0 |
-| Watchdog | stock enables (`0x800047C4`) and feeds (`0x800047F8`) the F1C100s watchdog | native does not enable or feed: if the boot stage leaves it armed the app resets (R19 must decide; native must not disable it unauthorised) |
-| Power latch PE6 | set high by `0x8001A17C` early | native never touches PE6 (boot0 state assumed to hold power) |
-| LRADC | stock init `0x80014BC0` | native only reads (no init) |
-| Exceptions | stock vector table copied; handlers include a USB/timer ISR | native polled, no handlers installed |
-| Flash partitions | settings `0x2B0000`, images `0x2F2000/0x2F3000..`; calibration region per R13 | native SPI0 is read-only; no layout beyond these is claimed |
-Open for R19: boot0 handover state (MMU, caches, watchdog, PE6, SPI/FPGA state), header format for an app slot, vector/IRQ needs, whether `lcd`/PWM/FPGA init can rely on stock state. No hardware execution is authorized.
+# V10 standalone boot dependency matrix (R19, supersedes the R18 inventory)
+Classes: **native** (reconstructed here, host-tested), **inherited** (relies on boot0/stock state), **partial**, **unresolved**. Evidence tags as in `V10_BOOT_AND_MEMORY_LAYOUT.md`. Nothing is hardware validated.
+
+| Subsystem | Class | What the native app does | Stock evidence | Remaining |
+|---|---|---|---|---|
+| Boot0 / BROM / DRAM init | inherited (Strategy A) | assumes DRAM ready, body at `0x80000000`, SVC mode | header + loader behaviour from docs (S/I) | Strategy B: DRAM parameters (U), licensed references unreviewed |
+| Processor startup | native | modes, stacks, BSS, vectors, bounded failure | `0x80000000` startup (S) | stack depth measurement (U) |
+| Clock controller (CPU PLL 408 MHz) | native | stock-equal write sequence + lock wait (bounded) | `0x80003254` Unicorn (S, H) | bus/peripheral gates beyond this: inherited; register meanings A |
+| MMU / caches | native | identical table to stock, own enable | `0x8001D5DC` Unicorn hash (S, H) | enable path not Unicorn-run (CP15 stubs), no hardware proof |
+| Interrupt controller | native (unused) | IRQ/FIQ masked, nothing enabled | stock uses ISRs (USB/timer) | none needed while polled |
+| Watchdog | native | restart key at entry, enable after FPGA init, health-gated feed | `0x800047C4/0x800047F8` Unicorn (S, H) | timeout seconds (U); stock 2 s feeder not re-traced |
+| Power latch PE6 | partial | assert high, ordering deviation, release opt-in | `0x8001A17C`, `0x8001D6F4`, tails (S) | role U; low pulse unexplained |
+| LRADC | native | stock init + read + validity gating | `0x80014BC0`, `0x80014BAC` Unicorn (S, H) | clock gate inherited (U); `s[0x141]` path |
+| GPIO | native | `f1c_pio_*`; only documented pins | stock pin tables (S) | unidentified pins untouched |
+| Timer 1 | native | 3 MHz down counter | `0x8001D970` (S) | - |
+| UART2 | native | 115200 at 408 MHz | `0x80003448` (S) | - |
+| LCD + backlight PWM | native (R12/R13) | init + panel writes, PWM1 50 % | stock sequences (S) | stock-derived init table is local-only |
+| Keypad | native | shift chain + rows (R14/R15) | S | key 9 / power key U |
+| SPI0 flash | native, read-only | reads only | S | never written |
+| SPI1 FPGA | native | link test before acquisition | S | FPGA registers beyond stock-known stay untouched |
+| USB MUSB | native (R16) | polled CDC | S/I | VID/PID is ST's (not ours); clock/PHY gating inherited (U) |
+| Shutdown lifecycle | partial | ordered, gated, opt-in latch | S tails | manual/power key (U); not executed |
+
+**Strategy A dependency list:** intact boot0 + lock block, DRAM init, header format (verified), <=0x140000 B, entry `0x80000000`, PE6/clock/PLL state tolerant, 4 KiB SVC stack. **Strategy B additional:** BROM-format boot0, DRAM init, SPI loader, handoff; licence/provenance review of any reference implementation before reading it for reuse (not started). Remaining risks: PE6 role, watchdog timeout, unknown boot0 handover, no on-hardware evidence.

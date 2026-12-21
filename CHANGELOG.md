@@ -1,5 +1,8 @@
 # Changelog (technical, user-visible)
 
+## V10-R19 (branch `v10-r19`, unreleased, private, experimental)
+* Native platform init (CPU clock, MMU table, watchdog policy, LRADC init, PE6 latch), new `start.S` and linker footprint assertions, gated battery model, shutdown lifecycle (opt-in, not executed), offline application-image tool and build-separation guard, boot/memory/flash documentation. NOT physically validated; no boot claimed. See `docs/V10_R19_REPORT.md`.
+
 ## V10-R18 (branch `v10-r18`, unreleased, private, experimental)
 * Probe attenuation (display-referred), battery/idle model (no shutdown wiring), generator type 6 via local extraction, boot dependency inventory. NOT physically validated. See `docs/V10_R18_REPORT.md`.
 
