@@ -1,5 +1,10 @@
 # DSO2512G V10 — Developer Preview (R8.1)
 
+[![Firmware & Host Verification](https://github.com/Jduroncortiz/DSO2512G-Firmware/actions/workflows/ci.yml/badge.svg)](https://github.com/Jduroncortiz/DSO2512G-Firmware/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT%20(Original%20Work)-blue.svg)](LICENSE)
+[![SoC: Allwinner F1C100s](https://img.shields.io/badge/SoC-Allwinner%20F1C100s%20(ARM926EJ--S)-00599C.svg)](docs/HARDWARE_ARCHITECTURE.md)
+[![Target: PCB V10.1.1-III](https://img.shields.io/badge/Target-DSO2512G%20V10.1.1--III-f59e0b.svg)](COMPATIBILITY.md)
+
 > **DEVELOPER PREVIEW — NOT PHYSICALLY VALIDATED — NOT READY FOR GENERAL INSTALLATION.**
 >
 > Nothing in this package has been programmed into, booted on, or run on a physical oscilloscope. Everything described as "working" below means *compiles, links, and passes host-side software tests* (evidence tag **H**). No result carries the hardware-validated tag **HW**. Do not install anything derived from this package on an instrument you cannot recover by external SPI-flash programming. No ready-to-flash image is distributed.

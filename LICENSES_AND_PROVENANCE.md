@@ -30,7 +30,7 @@ Only references that could be verified are linked; none is invented, and no copy
 * Related community work, not used by this package: taligentx/zeetweak, <https://github.com/taligentx/zeetweak> (tweaks and fixes for Zeeweii oscilloscopes; it credits Tim Schuerewegen for fonts).
 * Allwinner, Winbond and GCC/xPack names are used descriptively.
 
-## Excluded from the public package (details in `DEVELOPER_PREVIEW_CONTENTS_AND_EXCLUSIONS.md`)
+## Excluded from the public package (summary)
 Stock and MOD firmware images, the modified application image, the supplied decompilation packages, instrument flash backups/reconstructions, lock/UID/calibration data, third-party PC applications, derived cross-version tables built from third-party binaries, private logs, and anything revealing personal paths or hardware identifiers.
 
 ## Notes for the publisher
