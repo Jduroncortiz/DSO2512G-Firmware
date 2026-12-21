@@ -47,7 +47,7 @@ static int draw_panel(const struct lcd_backend *b, int py, int ph, const struct 
 /* R25 zoom window indicator (stock 0x8002217C, S): half width w = tab[s[0x144]] * 150 / D columns, centre 150 + off, off = (s[0x148] / 1000) * 25 / D columns, D = low word of s[0x18]
  * saved when zoom was entered (0x800224C0 -> [0x8009E320]), tab = the 1-2-5 ns ladder. Stock shades everything OUTSIDE [150+off-w, 150+off+w] on the main waveform (colour 0x1F, y 0x12, h 0x64); the native
  * layout draws the two window edges instead. The unit of s[0x148] (ps) is an inference (I) from the arithmetic; the native firmware has no zoom pan key, so off is 0 in practice. */
-static int zoom_win(const struct app *a, int *l, int *rr)
+int app_view_zoom_window(const struct app *a, int *l, int *rr)
 {
     const uint8_t *s = a->img; uint64_t off64 = 0; int64_t off; int64_t D = (int64_t)a->zst.s18_mirror, w;
     if (D <= 0 || s[0x144] > 0x1Fu) return -1;
@@ -70,7 +70,7 @@ static int draw_wave(const struct app *a, const struct lcd_backend *b)
     if (zoom) {                                                                                        /* R24 native layout: main view above, zoom second view (stock 0x80022278 record set) below */
         const int h = 76;
         if ((r = draw_panel(b, PY, h, &a->wfa, &a->wfb, a->img[2] != 0, first, last, col))) return r;
-        { int zl, zr; if (!zoom_win(a, &zl, &zr)) { if ((r = gfx_vline(b, PX + zl, PY, h, 0x5C1F)) || (r = gfx_vline(b, PX + zr, PY, h, 0x5C1F))) return r; } }
+        { int zl, zr; if (!app_view_zoom_window(a, &zl, &zr)) { if ((r = gfx_vline(b, PX + zl, PY, h, 0x5C1F)) || (r = gfx_vline(b, PX + zr, PY, h, 0x5C1F))) return r; } }
         if ((r = draw_panel(b, PY + h + 8, h, &a->zwfa, &a->zwfb, a->img[2] != 0, 0, WF_COLS - 1, colz))) return r;
         if ((r = gfx_text(b, PX + 4, PY + 2, "MAIN", 1, 0xFFFF, 0x0000)) < 0) return r;
         return gfx_text(b, PX + 4, PY + h + 10, "ZOOM", 1, 0xAFE5, 0x0000) < 0 ? -1 : 0;

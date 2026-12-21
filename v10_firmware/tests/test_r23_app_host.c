@@ -36,6 +36,7 @@ static int rec_rd_fake(uint32_t addr, uint8_t *b, uint32_t n)
     return -1;
 }
 static uint32_t pe_val; static uint32_t pe_rd_t(void *c) { (void)c; return pe_val; } static void kdl_t(void *c, uint32_t u) { (void)c; (void)u; } static void kbp_t(void *c, uint32_t d) { (void)c; (void)d; }
+int app_view_zoom_window(const struct app *a, int *l, int *rr);
 int main(void)
 {
     static struct app a; static struct app_usb u; struct dso_info in; unsigned found = 0;
@@ -202,6 +203,13 @@ int main(void)
       CK(rr == 0 || rr == APP_ERR_CTL_LIMIT || rr == APP_ERR_GATED);
       if (rr == 0) CK(a.frames == f0 && a.wf_valid && a.wf_epoch != a.set_epoch && !memcmp(row0, a.wfa.row_lo, WF_COLS));        /* acquisition-relevant change while stopped: retained record kept, marked stale (never redrawn as current), no hidden re-acquisition */
       CK(a.img[0] == 0); }
+    /* ---- P) R25 zoom window indicator arithmetic (stock 0x8002217C): half width = tab[ztb]*150/D, centre = 150 + (s148/1000)*25/D ---- */
+    { int l, r; memset(&a.img[0x148], 0, 8); a.img[0x144] = 9; a.zst.s18_mirror = 10000;
+      CK(app_view_zoom_window(&a, &l, &r) == 0 && l == 135 && r == 165);                                  /* tab[9] = 1000 ns -> 15 columns each side */
+      a.img[0x148] = 0x40; a.img[0x149] = 0x4B; a.img[0x14A] = 0x4C;                                       /* 5,000,000 -> +12 columns */
+      CK(app_view_zoom_window(&a, &l, &r) == 0 && l == 147 && r == 177);
+      a.zst.s18_mirror = 0; CK(app_view_zoom_window(&a, &l, &r) != 0);                                     /* no saved timebase: no indicator */
+      a.zst.s18_mirror = 10; a.img[0x144] = 20; CK(app_view_zoom_window(&a, &l, &r) != 0); }               /* implausible geometry: refused, not drawn */
     printf("R23 fast-timebase app: %d checks, %d failures\n", checks, fails);
     return fails != 0;
 }
