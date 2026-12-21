@@ -220,7 +220,7 @@ static void t_proto(void)
 {
     const char *d; uint8_t b[7000]; unsigned i, n;
     dso_snap_init(&sc); dso_proto_init(&pr, &ops, &xp, &sc); memset(&g_info, 0, sizeof g_info); g_info.phase = 2; g_info.run = 1; g_info.mode = 1; g_info.frames = 9; g_info.link_ok = 1; g_info.fe_ready = 1; g_info.tb_idx = 12; g_info.tb_ns = 1000;
-    send("#VER\n"); CK(!strcmp(txo, "#OK,V10-NATIVE R16 PROTO=2 EXPERIMENTAL\n")); CK(!strstr(txo, "V2.0.5"));
+    send("#VER\n"); CK(!strcmp(txo, "#OK,V10-NATIVE R25 PROTO=2 EXPERIMENTAL\n")); CK(!strstr(txo, "V2.0.5"));
     send("#ver\r\n"); CK(!strncmp(txo, "#OK,V10-NATIVE", 14));                    /* case-insensitive, CR accepted */
     send("hello\n"); CK(txn == 0);                                                 /* not a command: ignored */
     send("#CAPS\n"); CK(!strncmp(txo, "#OK,CAPS,PROTO=2", 16) && strstr(txo, "UNSUPPORTED=MODE|MEM|FLASH|FPGA|CAL"));

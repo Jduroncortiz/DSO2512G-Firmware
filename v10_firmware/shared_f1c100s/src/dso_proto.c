@@ -143,7 +143,7 @@ static void cmd_status(struct dso_proto *p)
     p->ops->info(p->ops->ctx, &in);
     ws(&o, "#OK,STATUS,PHASE="); ws(&o, in.phase == 2 ? "RUN" : in.phase == 3 ? "FAULT" : in.phase == 1 ? "NOCONFIG" : "BOOT");
     wk(&o, ",RUN=", in.run); wk(&o, ",FE=", in.fe_ready); wki(&o, ",ERR=", in.last_err); wk(&o, ",FRAMES=", in.frames); wk(&o, ",FAULTS=", in.faults);
-    wk(&o, ",SNAP=", id); wk(&o, ",FROZEN=", p->snaps->pinned >= 0 ? 1u : 0u); wk(&o, ",ROLL=", in.roll); wk(&o, ",LINK=", in.link_ok); wk(&o, ",BAT=", in.bat_valid ? in.bat_bar : 0u); wk(&o, ",BATLOW=", in.bat_low); wk(&o, ",AUTOOFF=", in.autooff_due); if (in.interp) ws(&o, ",INTERP=1"); if (in.limit) ws(&o, ",LIMIT=1"); wk(&o, ",PWRKEY_SHORT=", in.pk_short); wk(&o, ",PWRKEY_LONG=", in.pk_long); wk(&o, ",SHUTDOWN_REQ=", in.pk_req); ws(&o, ",SHUTDOWN_EXEC=0"); if (in.zoom) { wk(&o, ",ZOOM=1,ZTB=", in.ztb); } ws(&o, "\n"); text_done(p, &o);
+    wk(&o, ",SNAP=", id); wk(&o, ",FROZEN=", p->snaps->pinned >= 0 ? 1u : 0u); wk(&o, ",ROLL=", in.roll); wk(&o, ",LINK=", in.link_ok); wk(&o, ",BAT=", in.bat_valid ? in.bat_bar : 0u); wk(&o, ",BATLOW=", in.bat_low); wk(&o, ",AUTOOFF=", in.autooff_due); if (in.interp) ws(&o, ",INTERP=1"); if (in.limit) ws(&o, ",LIMIT=1"); wk(&o, ",BOOT=", in.boot_ms); wk(&o, ",KEYLAST=", in.key_last); wk(&o, ",PWRKEY_SHORT=", in.pk_short); wk(&o, ",PWRKEY_LONG=", in.pk_long); wk(&o, ",SHUTDOWN_REQ=", in.pk_req); ws(&o, ",SHUTDOWN_EXEC=0"); if (in.zoom) { wk(&o, ",ZOOM=1,ZTB=", in.ztb); } ws(&o, "\n"); text_done(p, &o);
 }
 static void cmd_auto(struct dso_proto *p)
 {
@@ -194,8 +194,8 @@ static void handle(struct dso_proto *p, char *l)
     while (*c && *c != ',') c++;
     if (*c == ',') { *c = 0; a1 = c + 1; for (c = a1; *c && *c != ','; c++) { } if (*c == ',') { *c = 0; a2 = c + 1; } }
     p->n_cmd++;
-    if (eq(l, "#VER") && !a1) { reply(p, "#OK,V10-NATIVE R16 PROTO=2 EXPERIMENTAL\n"); return; }          /* distinct from the modified-stock string "V2.0.5-III G3-USB-0.2 EXPERIMENTAL" */
-    if (eq(l, "#CAPS") && !a1) { reply(p, "#OK,CAPS,PROTO=2,FW=V10-NATIVE-R16,CMDS=VER|CAPS|STATUS|FREQ?|REC?|REC|AUTO?|SET?|MEAS|WAV2|WAV3|FREEZE|UNFREEZE|KEY|RUN|STOP|SINGLE|TB|CHSEL|CHMODE|RANGE|POS|CPL|TRIG|HPOS,WAV3=1,WAV2=1,ROLL=WAV2|MEAS,ROLLRAW=0,ENC=U8OFF128,MAXCNT=3000,UNSUPPORTED=MODE|MEM|FLASH|FPGA|CAL|RAWROLL\n"); return; }
+    if (eq(l, "#VER") && !a1) { reply(p, "#OK,V10-NATIVE R25 PROTO=2 EXPERIMENTAL\n"); return; }          /* distinct from the modified-stock string "V2.0.5-III G3-USB-0.2 EXPERIMENTAL" */
+    if (eq(l, "#CAPS") && !a1) { reply(p, "#OK,CAPS,PROTO=2,FW=V10-NATIVE-R25,CMDS=VER|CAPS|STATUS|FREQ?|REC?|REC|AUTO?|SET?|MEAS|WAV2|WAV3|FREEZE|UNFREEZE|KEY|RUN|STOP|SINGLE|TB|CHSEL|CHMODE|RANGE|POS|CPL|TRIG|HPOS,WAV3=1,WAV2=1,ROLL=WAV2|MEAS,ROLLRAW=0,ENC=U8OFF128,MAXCNT=3000,ZOOM2=WAV2:2,INTERPRAW=0,FREQ=RAW-READONLY,REC=READONLY,GEN=STATUS-ONLY,DENIED=KEY|GEN|AUTO,UNSUPPORTED=MODE|MEM|FLASH|FPGA|CAL|RAWROLL\n"); return; }
     if (eq(l, "#STATUS") && !a1) { cmd_status(p); return; }
     if (eq(l, "#AUTO?") && !a1) { cmd_auto(p); return; }
     if (eq(l, "#AUTO")) { reply(p, "#ERR,DENIED\n"); return; }          /* R22: AUTO is local-key only */

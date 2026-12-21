@@ -11,7 +11,7 @@ enum dso_ctl_item { DSO_CTL_RUNSTOP = 0, DSO_CTL_TIMEBASE, DSO_CTL_CHMODE, DSO_C
                     DSO_CTL_SINGLE, DSO_CTL_CHSEL, DSO_CTL_TRIG_SRC, DSO_CTL_TRIG_SWEEP, DSO_CTL_TRIG_SLOPE, DSO_CTL_LEVEL_MODE, DSO_CTL_H_POS, DSO_CTL_A_PROBE, DSO_CTL_B_PROBE, DSO_CTL_COUNT };   /* same order as app_ctl_item */
 enum dso_ctl_res { DSO_RES_OK = 0, DSO_RES_LIMIT, DSO_RES_GATED, DSO_RES_REFUSED, DSO_RES_UNSUPPORTED };
 struct dso_info {
-    uint8_t pk_req; uint32_t pk_short, pk_long;   /* R24 */
+    uint32_t boot_ms, key_last; uint8_t pk_req; uint32_t pk_short, pk_long;   /* R24 */
     uint8_t bat_valid, bat_raw, bat_bar, bat_low, autooff_due; uint32_t idle_s;   /* R18 read-only battery/idle model */
     uint8_t a_probe, b_probe, gen_en, gen_type; int32_t gen_fault; uint32_t gen_freq01, gen_duty, gen_amp;   /* R17 read-only generator status (no remote control exists) */
     uint8_t phase;                  /* 0 boot, 1 no config, 2 run, 3 fault */

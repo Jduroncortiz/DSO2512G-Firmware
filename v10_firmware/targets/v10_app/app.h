@@ -29,7 +29,10 @@
 struct app_stock_meas { uint8_t valid, tim, interp, tb_off;   /* R23: tb_off: s[0x78]/s[0xB8] & 0x1808 == 0 -> top/base engine not run (stock worker 0x8001747C) */
       /* R23: interp=1 -> engines ran on the RESAMPLED 300-column buffer (stock ef==1 worker 0x800176B4), not on physical samples */
     struct meas_stock_out v; struct meas_stock_tb tb; struct meas_stock_fq fq; };
-#define APP_ERR_LIMIT (-65)    /* R24: s[0xEF]==2 ("Limit", fewer than 15 samples per screen): stock display builder 0x800121F4 returns without building a record */
+#define APP_ERR_LIMIT (-65)
+/* R25 startup milestones (bit set = reached; sticky). Mirrored to UART2 (when it is up), the LCD (until the first capture) and #STATUS BOOT=. Evidence of progress only, not of correctness. */
+enum { BOOT_ENTRY = 1u << 0, BOOT_CLOCK = 1u << 1, BOOT_MMU = 1u << 2, BOOT_MEM = 1u << 3, BOOT_LCD = 1u << 4, BOOT_FPGA_XPORT = 1u << 5, BOOT_FPGA_LINK = 1u << 6, BOOT_FE_READY = 1u << 7, BOOT_ACQ_READY = 1u << 8,
+       BOOT_USB = 1u << 9, BOOT_LOOP = 1u << 10, BOOT_FAULT = 1u << 11, BOOT_USB_FAIL = 1u << 12, BOOT_NOR_FAIL = 1u << 13 };    /* R24: s[0xEF]==2 ("Limit", fewer than 15 samples per screen): stock display builder 0x800121F4 returns without building a record */
 #define APP_ERR_ZOOMSRC (-64)   /* zoom second view needs the normal-sample source (0x8001C42C -> 0x8010720 non-fast branch), not reconstructed: refused, never substituted */
 enum app_phase { APP_BOOT = 0, APP_NO_CONFIG, APP_RUN, APP_FAULT };
 #define APP_BUF 3000u
@@ -45,7 +48,7 @@ struct app {
     uint32_t frames, faults;
     struct app_raw_stats st;
     struct app_stock_meas sm[2]; uint32_t sm_epoch;
-    uint8_t nsbuf[2][NS_MAX_COUNT]; uint8_t ns_valid; sr_read_fn rec_rd; uint8_t rwork[SR_SLOT_LEN]; struct sr_rec rv; struct sr_index rix; uint8_t rv_valid; uint32_t rv_n, rv_slot; int rv_err;   /* R24 read-only saved-record viewer: never merged into live state */
+    uint8_t nsbuf[2][NS_MAX_COUNT]; uint8_t ns_valid; uint32_t boot_ms; sr_read_fn rec_rd; uint8_t rwork[SR_SLOT_LEN]; struct sr_rec rv; struct sr_index rix; uint8_t rv_valid; uint32_t rv_n, rv_slot; int rv_err;   /* R24 read-only saved-record viewer: never merged into live state */
     uint8_t fq_state; uint32_t fq_cnt, fq_gate, fq_polls; uint64_t fq_raw; struct wf_rec zwfa, zwfb; struct fi_work zfw; uint8_t zoom_valid, zoom_src; int zoom_err; uint32_t zoom_epoch, zoom_frames;   /* R23 zoom second view (stock builder 0x80022278, records 0x801B2F2C/0x801B33E2); src 1 envelope, 3 resampled */
     struct fi_work fw; struct fi_state fst; uint8_t fi_valid; int fi_err; uint32_t fi_epoch, fi_runs;   /* R23 fast-timebase (s[0xEF]==1): RESAMPLED display columns fw.outa/outb[0..299]; never raw samples */
     struct meas_nom nom; struct meas_td td; int td_err;   /* R14: NOMINAL (stock default scale, unvalidated) voltages and independent period/duty of the CH-A capture */

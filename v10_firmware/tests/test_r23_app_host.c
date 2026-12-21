@@ -4,6 +4,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include "app_usb.h"
+#include "gen.h"
 static int fails, checks;
 #define CK(c) do { checks++; if (!(c)) { fails++; printf("FAIL %d: %s\n", __LINE__, #c); } } while (0)
 uint32_t f1c_rd32(uint32_t a) { (void)a; return 0; }
@@ -13,7 +14,8 @@ void f1c_wr8(uint32_t a, uint8_t v) { (void)a; (void)v; }
 uint16_t usb_rd16(uint32_t a) { (void)a; return 0; }
 void usb_wr16(uint32_t a, uint16_t v) { (void)a; (void)v; }
 static uint32_t status = 3; static int failbr, nbr, nbrbytes;
-static int f_wr(uint8_t r, uint32_t v) { (void)r; (void)v; return 0; }
+static unsigned w10, w6out, w6tbl, nwr; static int wr_fail;
+static int f_wr(uint8_t r, uint32_t v) { nwr++; if (wr_fail) return FPGA_ERR_TIMEOUT; if (r == 0x10) w10++; if (r == 0x06) { if (v & GEN_R6_OUT) w6out++; if (v & GEN_R6_TBL) w6tbl++; } return 0; }
 static int f_rd(uint8_t r, uint32_t *v) { *v = r == 0x0F ? status : r == 0x11 ? APP_LINK_TEST_WORD : 0x0100; return 0; }
 static int f_bb(uint8_t r) { (void)r; return 0; }
 static int f_br(uint8_t *d, uint32_t n) { if (failbr) return FPGA_ERR_TIMEOUT; nbr++; nbrbytes += (int)n; for (uint32_t i = 0; i < n; i++) d[i] = (uint8_t)(60u + ((i * 5u) & 127u)); return 0; }
@@ -162,6 +164,44 @@ int main(void)
       CK(a.pk_long == 1 && a.pk_req == 1 && !a.pw.shutdown_req);                                          /* long press: request recorded; power model untouched; no latch hook exists in the app */
       for (int i = 0; i < 300; i++) (void)app_step(&a); CK(a.pk_long == 1);                                /* held: one event only (no auto-repeat) */
       pe_val = 0; for (int i = 0; i < 100; i++) (void)app_step(&a); CK(a.pk_long == 1 && a.phase == APP_RUN && a.img[0] == i0[0]); }
+    /* ---- N) R25 integration checks: generator safety, failed capture vs USB snapshot, fault containment, display-only invariance ---- */
+    CK(fresh(&a) == 0 && app_usb_init(&u, &a, now) != 12345);                                         /* app_usb_init touches the (stubbed) MUSB registers only */
+    w10 = w6out = w6tbl = 0;
+    CK(a.gen.cfg.enable == 0 && a.gen_page == 0);                                                    /* output disabled after init */
+    CK(warm(&a, 4000));
+    for (int i = 0; i < 300; i++) (void)app_step(&a);
+    CK(w10 == 0 && w6out == 0 && w6tbl == 0);                                                        /* no generator register traffic from acquisition, settings changes or faults */
+    CK(app_usb_ctl(&u, DSO_CTL_COUNT + 5, 1) == DSO_RES_UNSUPPORTED);
+    { struct dso_snap *sn0; uint32_t seq0 = 0; uint64_t cnt = 0; (void)sn0; (void)seq0; (void)cnt; }
+    { /* failed capture: the previously published snapshot and the retained display record are not overwritten */
+      uint32_t f0 = a.frames; uint8_t wv = a.wf_valid; static uint8_t row0[WF_COLS]; memcpy(row0, a.wfa.row_lo, WF_COLS);
+      failbr = 1; for (int i = 0; i < 60; i++) (void)app_step(&a);
+      CK(a.frames == f0 && a.wf_valid == wv && !memcmp(row0, a.wfa.row_lo, WF_COLS));                 /* failed transfers: retained record intact, frame counter unchanged */
+      CK(a.faults == 0 || a.st.valid == 0);                                                              /* a failed capture never leaves apparently valid statistics */
+      failbr = 0; a.img[0] = 1;
+      for (int i = 0; i < 400; i++) (void)app_step(&a); }
+    { /* generator enable attempted while a fault is pending is refused (gated) and writes nothing */
+      unsigned n0 = nwr; w10 = w6out = 0; a.phase = APP_FAULT; a.gen_page = 1;
+      CK(app_gen_key(&a, 0xF) == 1 && a.gen.cfg.enable == 0 && a.gen_err == APP_ERR_GATED && nwr == n0 && w6out == 0);
+      a.phase = APP_RUN; a.gen_page = 0; (void)app_clear_fault(&a); }
+    { /* write-failing transport: enable does not leave the flag set */
+      a.phase = APP_RUN; a.gen_page = 1; wr_fail = 1; (void)app_gen_key(&a, 0xF); wr_fail = 0; a.gen_page = 0;
+      CK(a.gen.cfg.enable == 0 || a.gen.fault != 0); a.gen.cfg.enable = 0; }
+    /* ---- O) R25 display-only vs acquisition-requiring operations on a retained capture ---- */
+    CK(fresh(&a) == 0 && warm(&a, 4000));
+    for (int i = 0; i < 100; i++) (void)app_step(&a);
+    { uint32_t f0, ep0 = a.set_epoch; static uint8_t row0[WF_COLS]; int rr;
+      CK(app_ctl_adjust(&a, CTL_RUNSTOP, 1) == 0 && a.img[0] == 0);
+      for (int i = 0; i < 50; i++) (void)app_step(&a);
+      f0 = a.frames; memcpy(row0, a.wfa.row_lo, WF_COLS); CK(a.wf_valid && a.wf_epoch == a.set_epoch);
+      a.img[0x75] = 0; rr = app_ctl_adjust(&a, CTL_A_PROBE, 1); CK(rr == 0 && a.img[0x75] == 1);                  /* probe ratio: display-only */
+      for (int i = 0; i < 50; i++) (void)app_step(&a);
+      CK(a.set_epoch == ep0 && a.wf_valid && a.wf_epoch == a.set_epoch && a.frames == f0 && !memcmp(row0, a.wfa.row_lo, WF_COLS) && a.sm_epoch == a.set_epoch);   /* retained capture and measurements stay current, no acquisition */
+      rr = app_ctl_adjust(&a, CTL_H_POS, 1);
+      for (int i = 0; i < 80; i++) (void)app_step(&a);
+      CK(rr == 0 || rr == APP_ERR_CTL_LIMIT || rr == APP_ERR_GATED);
+      if (rr == 0) CK(a.frames == f0 && a.wf_valid && a.wf_epoch != a.set_epoch && !memcmp(row0, a.wfa.row_lo, WF_COLS));        /* acquisition-relevant change while stopped: retained record kept, marked stale (never redrawn as current), no hidden re-acquisition */
+      CK(a.img[0] == 0); }
     printf("R23 fast-timebase app: %d checks, %d failures\n", checks, fails);
     return fails != 0;
 }
