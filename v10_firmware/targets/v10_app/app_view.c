@@ -25,22 +25,42 @@ static int fm_q16(uint32_t b, uint32_t *q) { uint32_t e = (b >> 23) & 0xFFu, m =
 static char *volt_txt(char *o, int64_t uv) { if (uv >= 1000000) { o = u32s(o, (uint32_t)(uv / 1000000)); return cat(o, "V"); } o = u32s(o, (uint32_t)(uv / 1000)); return cat(o, "MV"); }
 static int64_t pmul(const struct app *a, int ch) { uint8_t v = a->img[ch ? 0xB5 : 0x75]; return v == 1 ? 10 : v == 2 ? 100 : 1; }   /* R18: stock display formatter 0x8001A600 field 1 -> x10, 2 -> x100; display only, never applied twice */
 static char *ptag(char *o, const struct app *a, int ch) { uint8_t v = a->img[ch ? 0xB5 : 0x75]; return cat(o, v == 1 ? "[10X]" : v == 2 ? "[100X]" : ""); }
-static int draw_wave(const struct app *a, const struct lcd_backend *b)
+/* One trace panel: graticule frame + CH-A/CH-B columns from display records (stock row 0..255 scaled to the panel height). R24: used for the main view and the zoom second view. */
+static int draw_panel(const struct lcd_backend *b, int py, int ph, const struct wf_rec *ra, const struct wf_rec *rb, int chb, unsigned first, unsigned last, const uint16_t *col)
 {
-    int r, dx, dy; const struct wf_rec *rec[2]; static const uint16_t colv[2] = { 0xFFE0, 0x07FF }, cold[2] = { 0x7BEF, 0x4A69 }; const uint16_t *col = a->wf_epoch == a->set_epoch ? colv : cold;   /* retained (old settings) = grey */
-    if ((r = lcd_fill_rect(b, PX, PY, PW, PH, 0x0000))) return r;
-    for (dx = 0; dx <= 12; dx++) if ((r = gfx_vline(b, PX + (dx == 12 ? PW - 1 : dx * 25), PY, PH, dx == 6 ? 0x5ACB : 0x2104))) return r;
-    for (dy = 0; dy <= 8; dy++) if ((r = gfx_hline(b, PX, PY + (dy == 8 ? PH - 1 : dy * 20), PW, dy == 4 ? 0x5ACB : 0x2104))) return r;
-    if ((r = gfx_rect(b, PX - 1, PY - 1, PW + 2, PH + 2, 0x7BEF))) return r;
-    if (!a->wf_valid) return gfx_text(b, PX + 8, PY + 8, a->wf_err ? "NO VALID WAVEFORM" : "WAITING FOR TRIGGER", 1, 0xFD20, 0x0000) < 0 ? -1 : 0;
-    rec[0] = &a->wfa; rec[1] = &a->wfb;
-    for (int ch = 0; ch < (a->img[2] ? 2 : 1); ch++) {
-        for (unsigned x = (unsigned)(a->img[0xE0] | a->img[0xE1] << 8); x <= (unsigned)(a->img[0xE2] | a->img[0xE3] << 8) && x < WF_COLS; x++) {
-            int y0 = PY + (int)rec[ch]->row_hi[x] * PH / 256, y1 = PY + (int)rec[ch]->row_lo[x] * PH / 256;
+    int r, dx, dy;
+    if ((r = lcd_fill_rect(b, PX, py, PW, ph, 0x0000))) return r;
+    for (dx = 0; dx <= 12; dx++) if ((r = gfx_vline(b, PX + (dx == 12 ? PW - 1 : dx * 25), py, ph, dx == 6 ? 0x5ACB : 0x2104))) return r;
+    for (dy = 0; dy <= 8; dy++) if ((r = gfx_hline(b, PX, py + (dy == 8 ? ph - 1 : dy * (ph / 8)), PW, dy == 4 ? 0x5ACB : 0x2104))) return r;
+    if ((r = gfx_rect(b, PX - 1, py - 1, PW + 2, ph + 2, 0x7BEF))) return r;
+    for (int ch = 0; ch < (chb ? 2 : 1); ch++) {
+        const struct wf_rec *rec = ch ? rb : ra;
+        for (unsigned x = first; x <= last && x < WF_COLS; x++) {
+            int y0 = py + (int)rec->row_hi[x] * ph / 256, y1 = py + (int)rec->row_lo[x] * ph / 256;
             if (y1 < y0) y1 = y0;
             if ((r = gfx_vline(b, PX + (int)x, y0, y1 - y0 + 1, col[ch]))) return r;
         }
     }
+    return 0;
+}
+static int draw_wave(const struct app *a, const struct lcd_backend *b)
+{
+    int r; static const uint16_t colv[2] = { 0xFFE0, 0x07FF }, cold[2] = { 0x7BEF, 0x4A69 }, colz[2] = { 0xAFE5, 0x7FFF }; const uint16_t *col = a->wf_epoch == a->set_epoch ? colv : cold;   /* retained (stale-settings) traces are dimmed */
+    const unsigned first = (unsigned)(a->img[0xE0] | a->img[0xE1] << 8), last = (unsigned)(a->img[0xE2] | a->img[0xE3] << 8);
+    const int zoom = a->img[0x145] != 0 && a->zoom_valid && a->zoom_epoch == a->set_epoch && a->wf_valid;
+    if (!a->wf_valid) {
+        if ((r = draw_panel(b, PY, PH, &a->wfa, &a->wfb, 0, 1, 0, col))) return r;
+        return gfx_text(b, PX + 8, PY + 8, a->wf_err == APP_ERR_LIMIT ? "LIMIT: NO WAVEFORM" : a->wf_err ? "NO VALID WAVEFORM" : "WAITING FOR TRIGGER", 1, 0xFD20, 0x0000) < 0 ? -1 : 0;
+    }
+    if (zoom) {                                                                                        /* R24 native layout: main view above, zoom second view (stock 0x80022278 record set) below */
+        const int h = 76;
+        if ((r = draw_panel(b, PY, h, &a->wfa, &a->wfb, a->img[2] != 0, first, last, col))) return r;
+        if ((r = draw_panel(b, PY + h + 8, h, &a->zwfa, &a->zwfb, a->img[2] != 0, 0, WF_COLS - 1, colz))) return r;
+        if ((r = gfx_text(b, PX + 4, PY + 2, "MAIN", 1, 0xFFFF, 0x0000)) < 0) return r;
+        return gfx_text(b, PX + 4, PY + h + 10, "ZOOM", 1, 0xAFE5, 0x0000) < 0 ? -1 : 0;
+    }
+    if ((r = draw_panel(b, PY, PH, &a->wfa, &a->wfb, a->img[2] != 0, first, last, col))) return r;
+    if (a->img[0x145]) { if ((r = gfx_text(b, PX + 4, PY + PH - 22, a->zoom_err ? "ZOOM: NO SECOND VIEW" : "ZOOM: WAITING FOR CAPTURE", 1, 0xFD20, 0x0000)) < 0) return r; }
     { /* trigger marker (INFERENCE I): the capture starts s[0x30] samples before the trigger (acq_ring_start = head - tail), so the trigger sits at column tail/fm */
         uint32_t q, tail = (uint32_t)a->img[0x30] | (uint32_t)a->img[0x31] << 8 | (uint32_t)a->img[0x32] << 16 | (uint32_t)a->img[0x33] << 24, fm = (uint32_t)a->img[0xE4] | (uint32_t)a->img[0xE5] << 8 | (uint32_t)a->img[0xE6] << 16 | (uint32_t)a->img[0xE7] << 24;
         if (!fm_q16(fm, &q) && tail < 0x10000u && a->wf_src == 2) { uint64_t c = ((uint64_t)tail << 16) / q; if (c < PW) { if ((r = gfx_vline(b, PX + (int)c, PY, 6, 0xF81F))) return r; } }
@@ -88,6 +108,7 @@ int app_view_draw(const struct app *a, const struct lcd_backend *b)
     if ((r = gfx_text(b, 4, 4, m, 2, a->phase == APP_FAULT ? 0xF800 : 0xFFFF, 0x0000)) < 0) return r;
     if (a->cfg_reason == 0 && a->phase != APP_BOOT && a->set.rate_d) { char t[40]; *scale_txt(t, a) = 0; if ((r = gfx_text(b, 150, 4, t, 1, 0x07FF, 0x0000)) < 0) return r; }
     if (a->phase == APP_RUN && a->use_trig) { const uint8_t *s = a->img; char t[48]; o = t; o = cat(o, "SEL "); o = cat(o, s[2] == 1 && s[0x12E] ? "CH2" : "CH1"); o = cat(o, " TRG "); o = cat(o, s[2] == 1 && s[0x40] ? "CH2 " : "CH1 "); o = cat(o, s[0x41] ? "normal " : "Auto "); o = cat(o, s[0x42] ? "Fall " : "Rise "); o = cat(o, s[0x43] ? "Man" : "AutoLvl"); *o = 0; if ((r = gfx_text(b, 150, 13, t, 1, 0xFFFF, 0x0000)) < 0) return r; }
+    if (a->img[0x145]) { char t[32], *q = t; q = cat(q, "ZOOM TB "); q = u32s(q, a->img[0x14]); q = cat(q, ">"); q = u32s(q, a->img[0x144]); *q = 0; if ((r = gfx_text(b, 250, 14, t, 1, 0xAFE5, 0x0000)) < 0) return r; }   /* R24: zoom active: main -> second-view timebase index (stock s[0x14], s[0x144]) */
     if ((r = draw_wave(a, b))) return r;
     if (a->img[0x131] & 1) { if ((r = draw_menu(a, b))) return r; }
     if (a->wf_valid && a->wf_epoch != a->set_epoch && (r = gfx_text(b, PX + 4, PY + PH - 12, "RETAINED: OLD SETTINGS", 1, 0xFD20, 0x0000)) < 0) return r;
