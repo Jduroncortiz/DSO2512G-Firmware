@@ -79,3 +79,6 @@ Front end, timers, trigger machine (incl. roll) native and model-verified; app g
 
 ## V10-R24
 Branch v10-r24 (local, not pushed): see docs/V10_R24_REPORT.md. Native app 93,768 B; nothing hardware validated.
+
+## V10-R25
+Branch v10-r25 (local, not pushed): integrated native evaluation candidate; NOT HARDWARE VALIDATED, NOT AUTHORIZED FOR INSTALLATION. See docs/V10_R25_REPORT.md and docs/V10_NATIVE_EVALUATION_PLAN.md.

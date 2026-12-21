@@ -74,3 +74,6 @@ Detailed per-iteration reports are kept verbatim in `docs/history/`.
 
 ## V10-R24 (branch v10-r24, local, NOT physically validated)
 - Fast-timebase STOP branch, normal-sample source 0x8001C42C, Limit state, zoom two-panel view, frequency counter read-out (read-only), read-only saved-record viewer, probe metadata, item-mask gating, PE11 power-key record-only integration, corrected settling documentation. See docs/V10_R24_REPORT.md.
+
+## V10-R25 (branch v10-r25, local, NOT physically validated)
+- Consolidation/evaluation milestone: startup milestone diagnostics (UART2/LCD/`#STATUS BOOT=`), DIAG build configuration, zoom window indicator (stock 0x8002217C), key-event diagnostics, SPI0 read-only audit tool, integration tests (115 app checks), reproducible evaluation-candidate tool, authoritative protocol reference, PC utility update, evaluation plan, key observation sheet. `docs/V10_R25_REPORT.md`.

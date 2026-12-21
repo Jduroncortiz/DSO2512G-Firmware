@@ -138,3 +138,19 @@ SI stock identified, SR reconstructed (decoded), N native, V offline verificatio
 - Saved records: index `0x2F2000` (u16 slot[250], cap, count), data `0x2F3000+slot*0x800`; layout in `saved_rec.h`; stock loader `0x8001BA7C` writes (resets) an invalid index (native never does), writer `0x8001B854`, reader `0x8001EC04`. Key dispatch for save/view not found.
 - Item masks `s[0x78]/s[0xB8]`: reachable values 7 (0 in zoom) so the top/base engine `0x800061AC` is never reached in stock; native shows N/A in that case.
 - `0x8001A1E4` PE11 machine integrated record-only; shutdown never executed.
+
+
+## R25 classification (consolidation; not a completeness measure)
+This table classifies the instrument functions investigated so far. It is **not** a percentage, **not** a claim of a complete stock replacement, and nothing is hardware validated.
+
+| Class | Functions |
+|---|---|
+| Implemented and offline verified (against stock-equivalence vectors or format vectors) | measurement engines (R14/R15), timebase/range/coupling/trigger setting transactions and key machine (R14/R15), roll plan (R21), AUTO setup stage engine (R22), fast-timebase interpolation resampler (R23), normal-sample column plan (R24), frequency-counter derivation (R24), saved-record parser (R24), power-key machine (R23), settings/calibration read-only loading (R13) |
+| Implemented with limitations | zoom (second view; indicator drawn as two edge lines, no pan key), fast-timebase STOP branch, Limit mode (no-waveform state; stale-record behaviour unproven), generator (local control; state during fault/reset undefined), USB CDC protocol (own protocol, VID/PID unresolved), battery/power-key reporting (request only) |
+| Partially reconstructed | stock display layouts (functional, not pixel-identical), item mask computed-offset writers, retained-capture STOP-time redraw/zoom rebuild (stock re-read from the FPGA ring is not established) |
+| Unsupported | persistent writes (settings, calibration, saved images), saved-record save/delete, saved-record local key navigation (stock dispatch not decoded), raw export of interpolated captures, remote AUTO/generator/key injection |
+| Hardware-dependent (cannot be settled offline) | relay/gain/FPGA settling times, PE6 meaning, watchdog timeout, BROM entry state, measurement accuracy and calibration, frequency-counter unit/reference clock, USB enumeration, zoom pan keys and s[0x148] unit, physical key labels, key 9 in the main view (stock consumer of s[0x130] unidentified) |
+| Intentionally disabled | physical shutdown (`V10_SHUTDOWN_ENABLE` off, latch never released), remote `#KEY`, remote generator activation, SPI0 write-class commands |
+| Not yet investigated | stock calibration/service menus beyond those read, firmware-update paths, settings save, language/UI options not reached by the key map |
+
+Known deviations from stock: no persistent settings save; saved records viewable only over USB; generator output disabled at start; AUTO is local only; native views are functional re-implementations; measurement values are nominal ADC-input-referred with unverified calibration; shutdown requests are recorded but not executed; the native main view does not act on key 9 (stock toggles `s[0x130]` under conditions; **correction of the R24 report row**, which stated that native key 9 toggles it).

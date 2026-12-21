@@ -2590,6 +2590,21 @@
    "reconstruction_status": "reconstructed (viewer variant)",
    "binary_correspondence": "static analysis; format vectors",
    "software_verification": "hosttest-r24-rec; hosttest-r23-app section L"
+  },
+  {
+   "firmware": "stock V10",
+   "v9_correspondence": "unknown",
+   "dependencies": [],
+   "build_status": "compiled and linked",
+   "physical_validation": "none",
+   "address": "0x8002217C",
+   "name": "zoom window indicator on main waveform (shades outside window)",
+   "purpose": "native app_view_zoom_window(): two edge lines on the main panel",
+   "source_file": "targets/v10_app/app_view.c",
+   "symbol": "app_view_zoom_window",
+   "reconstruction_status": "reconstructed (edge-line variant of the shading)",
+   "binary_correspondence": "static analysis; arithmetic checks",
+   "software_verification": "hosttest-r23-app section P"
   }
  ],
  "evidence_classes": {
