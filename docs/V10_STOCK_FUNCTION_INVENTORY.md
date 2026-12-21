@@ -104,3 +104,8 @@ SI stock identified, SR reconstructed (decoded), N native, V offline verificatio
 | `0x80014BC0` LRADC init | `plat_lradc_init` | exact |
 | `0x8001A17C` / `0x8001D6F4` PE6 | `plat_latch_assert` / `plat_latch_release` | role U; order deviates |
 | `0x80019E7C` / `0x8001A070` shutdown tails | `lifecycle.c` | ordering only, opt-in, no save |
+
+## R20 updates
+- `0x8002239C` zoom key handler (key 0x8D): reconstructed, Unicorn-equal, not wired. Second view `0x80022278/0x800222A0`, indicator `0x8002217C`: unreconstructed.
+- `0x80008430` AUTO timebase stage: reconstructed, not wired. Dispatcher `0x800059xx-0x80005B5C`, `0x80008568`, `0x80008F6C`, `0x80008D90`: unreconstructed.
+- `0x8001331C/0x8001C42C/0x8001058C/0x800064E0`: fast-timebase interpolation buffer producer (earlier "roll ring fetch" label was wrong).

@@ -1,5 +1,8 @@
 # Changelog (technical, user-visible)
 
+## V10-R20 (branch `v10-r20`, unreleased, private, experimental)
+* Zoom key `0x8002239C` and AUTO timebase stage `0x80008430` reconstructed (Unicorn-equal, not wired); PE6 startup pulse reproduced; watchdog recovery policy; SCTLR.V cleared in start.S; `make stack-check`; boot0 handover analysis; image tool refuses `eGON.EXE` header magic. Roll, full AUTO, zoom view, timing, front-end bits, saved-image browser remain open (see `docs/V10_R20_REPORT.md`). NOT physically validated.
+
 ## V10-R19 (branch `v10-r19`, unreleased, private, experimental)
 * Native platform init (CPU clock, MMU table, watchdog policy, LRADC init, PE6 latch), new `start.S` and linker footprint assertions, gated battery model, shutdown lifecycle (opt-in, not executed), offline application-image tool and build-separation guard, boot/memory/flash documentation. NOT physically validated; no boot claimed. See `docs/V10_R19_REPORT.md`.
 

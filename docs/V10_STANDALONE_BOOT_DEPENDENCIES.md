@@ -22,3 +22,6 @@ Classes: **native** (reconstructed here, host-tested), **inherited** (relies on 
 | Shutdown lifecycle | partial | ordered, gated, opt-in latch | S tails | manual/power key (U); not executed |
 
 **Strategy A dependency list:** intact boot0 + lock block, DRAM init, header format (verified), <=0x140000 B, entry `0x80000000`, PE6/clock/PLL state tolerant, 4 KiB SVC stack. **Strategy B additional:** BROM-format boot0, DRAM init, SPI loader, handoff; licence/provenance review of any reference implementation before reading it for reuse (not started). Remaining risks: PE6 role, watchdog timeout, unknown boot0 handover, no on-hardware evidence.
+
+## R20 update
+Handover contract from boot0 analysis (see `V10_BOOT_AND_MEMORY_LAYOUT.md` R20 addendum): watchdog already armed (0xB), SVC mode with IRQ/FIQ masked, MMU/caches off, DRAM and clocks initialised, SPI0 initialised. Unverified on hardware: BROM state, CPU clock at entry, PE6 level at entry. The image header must not carry `eGON.EXE` at bytes 4..11.

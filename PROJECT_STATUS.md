@@ -3,6 +3,7 @@
 **DEVELOPER PREVIEW — NOT PHYSICALLY VALIDATED.** Evidence tags: **S** stock-binary fact · **R** reconstructed from disassembly · **H** host-tested (software only; says nothing about electrical behaviour) · **I** inference · **U** unknown · **HW** hardware-validated. **No row below has HW status.** "Implemented" means source exists and compiles; it never means "works on the instrument".
 
 ## Track A — standalone reconstructed V10 firmware (`v10_firmware/`)
+R20: zoom key + AUTO timebase stage reconstructed (not wired), boot0 handover evidence, PE6/watchdog/stack work; remaining blockers in `docs/V10_R20_REPORT.md`. Not physically validated.
 
 *R14 (branch `v10-r14`, experimental): key scanning, controls, nominal measurements; `docs/V10_R14_REPORT.md`, `docs/V10_STOCK_FUNCTION_INVENTORY.md`.*
 

@@ -2152,6 +2152,36 @@
    "binary_correspondence": "none",
    "software_verification": "ARM build + linker asserts",
    "physical_validation": "none"
+  },
+  {
+   "address": "0x8002239C",
+   "firmware": "stock V10",
+   "name": "zoom_key",
+   "purpose": "zoom key 0x8D handler",
+   "v9_correspondence": "unknown",
+   "source_file": "shared_f1c100s/src/zoom_auto.c",
+   "symbol": "zoom_key",
+   "dependencies": [],
+   "reconstruction_status": "reconstructed, not wired",
+   "build_status": "compiled, gc-removed (not wired)",
+   "binary_correspondence": "Unicorn-equal call/state logic (300 vectors)",
+   "software_verification": "make hosttest-r20-zoomauto",
+   "physical_validation": "none"
+  },
+  {
+   "address": "0x80008430",
+   "firmware": "stock V10",
+   "name": "auto_tb_step",
+   "purpose": "AUTO timebase stage",
+   "v9_correspondence": "unknown",
+   "source_file": "shared_f1c100s/src/zoom_auto.c",
+   "symbol": "auto_tb_step",
+   "dependencies": [],
+   "reconstruction_status": "reconstructed, not wired",
+   "build_status": "compiled, gc-removed (not wired)",
+   "binary_correspondence": "Unicorn-equal call/state logic (300 vectors)",
+   "software_verification": "make hosttest-r20-zoomauto",
+   "physical_validation": "none"
   }
  ],
  "evidence_classes": {
