@@ -57,7 +57,7 @@ struct app {
 };
 /* R14 controls. Items of the INDEPENDENT (native, not the stock six-page) menu; navigation keys follow stock evidence (key 2 menu toggle = s[0x131], 0x10/0x11 item next/prev,
  * 6/8 value up/down, 9 exit). Every change is transactional: derive + validate, then commit; failure leaves the old settings untouched. */
-enum app_ctl_item { CTL_RUNSTOP, CTL_TIMEBASE, CTL_CHMODE, CTL_A_RANGE, CTL_A_POS, CTL_A_COUPLING, CTL_B_RANGE, CTL_B_POS, CTL_B_COUPLING, CTL_SINGLE, CTL_CHSEL, CTL_TRIG_SRC, CTL_TRIG_MODE, CTL_TRIG_SLOPE, CTL_LEVEL_MODE, CTL_H_POS, CTL_COUNT };
+enum app_ctl_item { CTL_RUNSTOP, CTL_TIMEBASE, CTL_CHMODE, CTL_A_RANGE, CTL_A_POS, CTL_A_COUPLING, CTL_B_RANGE, CTL_B_POS, CTL_B_COUPLING, CTL_SINGLE, CTL_CHSEL, CTL_TRIG_SRC, CTL_TRIG_MODE, CTL_TRIG_SLOPE, CTL_LEVEL_MODE, CTL_H_POS, CTL_A_PROBE, CTL_B_PROBE, CTL_COUNT };
 int  app_ctl_adjust(struct app *a, unsigned item, int dir);     /* dir = +1 / -1; 0 on success, else error with settings unchanged */
 int  app_gen_key(struct app *a, uint32_t ev);                  /* R17: generator page keys (stock 0x80021584 map); returns 1 when consumed */
 void app_gen_reset(struct app *a);                              /* defaults, output disabled, no hardware access */

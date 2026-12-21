@@ -29,6 +29,7 @@ void app_usb_info(void *ctx, struct dso_info *o)
 {
     struct app_usb *u = (struct app_usb *)ctx; const struct app *a = u->app; const uint8_t *im = a->img;
     uint8_t *p = (uint8_t *)o; for (unsigned i = 0; i < sizeof *o; i++) p[i] = 0;
+    o->a_probe = im[0x75]; o->b_probe = im[0xB5];
     o->gen_en = a->gen.cfg.enable; o->gen_type = a->gen.cfg.type; o->gen_fault = a->gen.fault; o->gen_freq01 = a->gen.cfg.freq01; o->gen_duty = a->gen.cfg.duty; o->gen_amp = a->gen.cfg.amp;
     o->phase = (uint8_t)a->phase; o->run = im[0]; o->mode = im[0]; o->chmode = im[2]; o->sel = im[0x12E]; o->tb_idx = im[0x14]; o->a_vidx = im[0x4A]; o->b_vidx = im[0x8C]; o->a_cpl = im[0x74]; o->b_cpl = im[0xB4];
     o->trig_src = im[0x40]; o->trig_sweep = im[0x41]; o->trig_slope = im[0x42]; o->trig_lvl = im[0x43]; o->fe_ready = a->fe_ready; o->cal_state = a->nvm_cal_state == NVM_CAL_RECORD_UNVERIFIED ? 1u : 0u;

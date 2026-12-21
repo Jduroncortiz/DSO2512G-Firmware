@@ -214,6 +214,9 @@ int app_ctl_adjust(struct app *a, unsigned item, int dir)
     case CTL_TRIG_MODE: s[0x41] = s[0x41] == 1 ? 0 : 1; break;                                       /* stock key 0xCE: 1 = "normal", 0 = "Auto" (timeout force-trigger) */
     case CTL_TRIG_SLOPE: s[0x42] = s[0x42] == 1 ? 0 : 1; break;                                      /* stock key 0x4E: 0 = Rise, 1 = Fall (trigger polarity register bit) */
     case CTL_LEVEL_MODE: s[0x43] = s[0x43] == 1 ? 0 : 1; break;                                      /* stock key 0x47: 0 = Auto, 1 = Manual level */
+    case CTL_A_PROBE: case CTL_B_PROBE: {                                                            /* stock keys 0x42/0x43: s[0x75]/s[0xB5] cycle 0->1->2->0 (1X/10X/100X); stock consumers are display formatters only (no FPGA/trigger/engine use found): RAM write, no re-derivation */
+        unsigned o = item == CTL_A_PROBE ? 0x75u : 0xB5u; if (item == CTL_B_PROBE && s[2] != 1) { r = APP_ERR_GATED; break; }
+        s[o] = (uint8_t)(s[o] >= 2 ? 0 : s[o] + 1); return 0; }
     case CTL_H_POS: {                                                                                  /* INDEPENDENT: no stock key writes s[0x20] except resets; units ps (derive: P1 = tb*6000), stock stop/run clamp +-6 divisions */
         uint64_t tb = (uint64_t)g64s(s, 0x18); int64_t U = (int64_t)(tb * 6000u), cur = g64s(s, 0x20) + (int64_t)dir * (int64_t)(tb * 100u);
         if (cur > U || cur < -U) { r = APP_ERR_CTL_LIMIT; break; } p64s(s, 0x20, cur); break; }
@@ -256,6 +259,8 @@ void app_key_event(struct app *a, uint32_t ev)
     case 0xCE: (void)app_ctl_adjust(a, CTL_TRIG_MODE, 1); break;
     case 0x4E: (void)app_ctl_adjust(a, CTL_TRIG_SLOPE, 1); break;
     case 0x47: (void)app_ctl_adjust(a, CTL_LEVEL_MODE, 1); break;
+    case 0x42: (void)app_ctl_adjust(a, CTL_A_PROBE, 1); break;                                      /* stock quick-toggle 0x8001C48C (R18) */
+    case 0x43: (void)app_ctl_adjust(a, CTL_B_PROBE, 1); break;
     default: break;                                                                                  /* all other codes: UNIDENTIFIED or not implemented (9, 0x42/0x43 probe, 0x49 auto, 0x8D zoom, 0x4B/0x44/0x4C/0x4D, ...) */
     }
 }

@@ -23,6 +23,8 @@ static char *scale_txt(char *o, const struct app *a)
 }
 static int fm_q16(uint32_t b, uint32_t *q) { uint32_t e = (b >> 23) & 0xFFu, m = (b & 0x7FFFFFu) | 0x800000u; int sh; if ((b >> 31) || !e || e == 0xFFu) return -1; sh = (int)e - 127 - 7; *q = sh >= 0 ? (sh > 8 ? 0xFFFFFFFFu : m << sh) : (-sh > 24 ? 0u : m >> -sh); return *q ? 0 : -1; }   /* fm in Q16 */
 static char *volt_txt(char *o, int64_t uv) { if (uv >= 1000000) { o = u32s(o, (uint32_t)(uv / 1000000)); return cat(o, "V"); } o = u32s(o, (uint32_t)(uv / 1000)); return cat(o, "MV"); }
+static int64_t pmul(const struct app *a, int ch) { uint8_t v = a->img[ch ? 0xB5 : 0x75]; return v == 1 ? 10 : v == 2 ? 100 : 1; }   /* R18: stock display formatter 0x8001A600 field 1 -> x10, 2 -> x100; display only, never applied twice */
+static char *ptag(char *o, const struct app *a, int ch) { uint8_t v = a->img[ch ? 0xB5 : 0x75]; return cat(o, v == 1 ? "[10X]" : v == 2 ? "[100X]" : ""); }
 static int draw_wave(const struct app *a, const struct lcd_backend *b)
 {
     int r, dx, dy; const struct wf_rec *rec[2]; static const uint16_t colv[2] = { 0xFFE0, 0x07FF }, cold[2] = { 0x7BEF, 0x4A69 }; const uint16_t *col = a->wf_epoch == a->set_epoch ? colv : cold;   /* retained (old settings) = grey */
@@ -47,7 +49,7 @@ static int draw_wave(const struct app *a, const struct lcd_backend *b)
 }
 static int draw_menu(const struct app *a, const struct lcd_backend *b)
 {
-    static const char *const nm[CTL_COUNT] = { "RUN/STOP", "TIMEBASE", "CHANNELS", "A RANGE", "A POS", "A CPL", "B RANGE", "B POS", "B CPL", "SINGLE", "SEL CH", "TRG SRC", "TRG MODE", "TRG SLOPE", "LVL MODE", "H POS*" };
+    static const char *const nm[CTL_COUNT] = { "RUN/STOP", "TIMEBASE", "CHANNELS", "A RANGE", "A POS", "A CPL", "B RANGE", "B POS", "B CPL", "SINGLE", "SEL CH", "TRG SRC", "TRG MODE", "TRG SLOPE", "LVL MODE", "H POS*", "A PROBE", "B PROBE" };
     char m[40], *o; int r; const uint8_t *s = a->img;
     if ((r = lcd_fill_rect(b, PX + 150, PY + 2, 148, 9 * CTL_COUNT + 4, 0x0000))) return r;
     for (unsigned i = 0; i < CTL_COUNT; i++) {
@@ -95,7 +97,7 @@ int app_view_draw(const struct app *a, const struct lcd_backend *b)
     if (a->cfg_reason == 0 && a->phase != APP_BOOT) {
         int64_t va = (int64_t)(int32_t)((uint32_t)a->img[0x4C] | (uint32_t)a->img[0x4D] << 8 | (uint32_t)a->img[0x4E] << 16 | (uint32_t)a->img[0x4F] << 24);
         int64_t vb = (int64_t)(int32_t)((uint32_t)a->img[0x90] | (uint32_t)a->img[0x91] << 8 | (uint32_t)a->img[0x92] << 16 | (uint32_t)a->img[0x93] << 24);
-        o = m; o = cat(o, "A "); o = volt_txt(o, va); o = cat(o, "/DIV"); if (a->img[2]) { o = cat(o, "  B "); o = volt_txt(o, vb); o = cat(o, "/DIV"); } *o = 0;   /* units micro-volt per division: INFERENCE (I) */
+        o = m; o = cat(o, "A "); o = volt_txt(o, va * pmul(a, 0)); o = ptag(o, a, 0); o = cat(o, "/DIV"); if (a->img[2]) { o = cat(o, "  B "); o = volt_txt(o, vb * pmul(a, 1)); o = ptag(o, a, 1); o = cat(o, "/DIV"); } *o = 0;   /* units micro-volt per division: INFERENCE (I) */
         if ((r = gfx_text(b, 4, PY + PH + 14, m, 1, 0xFFFF, 0x0000)) < 0) return r;
     }
     o = m; o = cat(o, "SET "); o = cat(o, a->nvm_set_state == APP_NVM_FLASH ? "FLASH" : a->nvm_set_state == APP_NVM_DEFAULT_MARKER ? "DEFAULT" : a->nvm_set_state == APP_NVM_READ_ERROR ? "READ ERR" : "BUILTIN");
@@ -109,12 +111,12 @@ int app_view_draw(const struct app *a, const struct lcd_backend *b)
         if ((r = gfx_text(b, 4, PY + PH + 32, m, 1, 0x07E0, 0x0000)) < 0) return r; }
     if (a->sm[0].valid && a->sm_epoch == a->set_epoch && a->wf_epoch == a->set_epoch) {
         const struct meas_stock_out *v = &a->sm[0].v; const struct meas_stock_tb *t = &a->sm[0].tb; char *q = m;
-        q = cat(q, "STK PP "); q = volt_txt(q, v->pp); q = cat(q, " AVG "); q = volt_txt(q, v->avg < 0 ? -v->avg : v->avg); q = cat(q, " RMS "); q = volt_txt(q, v->rms);
-        q = cat(q, " TOP "); q = volt_txt(q, t->top < 0 ? -t->top : t->top); q = cat(q, " BAS "); q = volt_txt(q, t->base < 0 ? -t->base : t->base); *q = 0;
+        q = cat(q, "STK PP "); q = volt_txt(q, (v->pp) * pmul(a, 0)); q = cat(q, " AVG "); q = volt_txt(q, (v->avg < 0 ? -v->avg : v->avg) * pmul(a, 0)); q = cat(q, " RMS "); q = volt_txt(q, (v->rms) * pmul(a, 0));
+        q = cat(q, " TOP "); q = volt_txt(q, (t->top < 0 ? -t->top : t->top) * pmul(a, 0)); q = cat(q, " BAS "); q = volt_txt(q, (t->base < 0 ? -t->base : t->base) * pmul(a, 0)); *q = 0;
         if ((r = lcd_fill_rect(b, 0, PY + PH + 40, LCD_W, 9, 0x0000))) return r;
         if ((r = gfx_text(b, 4, PY + PH + 41, m, 1, 0x07E0, 0x0000)) < 0) return r;
     } else if (a->st.valid && a->st.n && a->wf_epoch == a->set_epoch && a->nom.valid) {
-        char *q = m; q = cat(q, "NOM PP "); q = volt_txt(q, a->nom.pp_uv); q = cat(q, " AVG "); q = volt_txt(q, a->nom.avg_uv < 0 ? -a->nom.avg_uv : a->nom.avg_uv); q = cat(q, " RMS "); q = volt_txt(q, a->nom.rms_uv); q = cat(q, " AC "); q = volt_txt(q, a->nom.acrms_uv); *q = 0;
+        char *q = m; q = cat(q, "NOM PP "); q = volt_txt(q, (a->nom.pp_uv) * pmul(a, 0)); q = cat(q, " AVG "); q = volt_txt(q, (a->nom.avg_uv < 0 ? -a->nom.avg_uv : a->nom.avg_uv) * pmul(a, 0)); q = cat(q, " RMS "); q = volt_txt(q, (a->nom.rms_uv) * pmul(a, 0)); q = cat(q, " AC "); q = volt_txt(q, a->nom.acrms_uv); *q = 0;
         if ((r = lcd_fill_rect(b, 0, PY + PH + 40, LCD_W, 9, 0x0000))) return r;
         if ((r = gfx_text(b, 4, PY + PH + 41, m, 1, 0x07E0, 0x0000)) < 0) return r;
     }

@@ -129,6 +129,7 @@ static void cmd_set(struct dso_proto *p)
     wk(&o, ",A_VIDX=", in.a_vidx); wk(&o, ",A_VDIV_UV=", in.a_vdiv_uv); wki(&o, ",A_POS=", in.a_pos); wk(&o, ",A_CPL=", in.a_cpl);
     wk(&o, ",B_VIDX=", in.b_vidx); wk(&o, ",B_VDIV_UV=", in.b_vdiv_uv); wki(&o, ",B_POS=", in.b_pos); wk(&o, ",B_CPL=", in.b_cpl);
     wk(&o, ",TRIG_SRC=", in.trig_src); wk(&o, ",TRIG_SWEEP=", in.trig_sweep); wk(&o, ",TRIG_SLOPE=", in.trig_slope); wk(&o, ",TRIG_LVL=", in.trig_lvl); wki(&o, ",HPOS_PS=", in.hpos_ps);
+    wk(&o, ",A_PROBE=", in.a_probe); wk(&o, ",B_PROBE=", in.b_probe);   /* 0/1/2 = 1X/10X/100X; A_VDIV_UV and all samples stay ADC-referred (not probe-tip), multiply by the ratio for tip values */
     ws(&o, "\n"); text_done(p, &o);
 }
 static void cmd_status(struct dso_proto *p)
@@ -185,6 +186,7 @@ static void handle(struct dso_proto *p, char *l)
         int b = (a1[0] | 32) == 'b', pos = eq(l, "#POS");
         do_ctl(p, pos ? (b ? DSO_CTL_B_POS : DSO_CTL_A_POS) : (b ? DSO_CTL_B_RANGE : DSO_CTL_A_RANGE), d); return;
     }
+    if (eq(l, "#PROBE") && a1 && !a2 && (eq(a1, "A") || eq(a1, "B"))) { do_ctl(p, eq(a1, "B") ? DSO_CTL_B_PROBE : DSO_CTL_A_PROBE, 1); return; }
     if (eq(l, "#CPL") && a1 && !a2 && (eq(a1, "A") || eq(a1, "B"))) { do_ctl(p, eq(a1, "B") ? DSO_CTL_B_CPL : DSO_CTL_A_CPL, 1); return; }
     if (eq(l, "#TRIG") && a1 && !a2) {
         if (eq(a1, "SRC")) { do_ctl(p, DSO_CTL_TRIG_SRC, 1); return; }
