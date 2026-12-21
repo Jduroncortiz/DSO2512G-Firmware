@@ -68,3 +68,6 @@ Detailed per-iteration reports are kept verbatim in `docs/history/`.
 * Stock main-key handler, trigger field identification, native SINGLE / trigger source, sweep, slope, level mode / horizontal position controls.
 * Stock measurement engines `0x80006AD4`, `0x800061AC`, `0x800066C8` reconstructed (`meas_stock`), Unicorn-equivalent; linked into the app panel. Corrects R13/R14: engine is referenced; calibration gain is applied post-ADC in measurements.
 * Not hardware validated. See `docs/V10_R15_REPORT.md`.
+
+## V10-R23 (branch `v10-r23`, unpublished)
+- Native fast-timebase interpolation (Unicorn-equal), native zoom with second view, PE11 key machine reconstruction (not settling), item-mask gating, USB INTERPRAW/BASIS=RESAMPLED/#WAV2,2. Not hardware validated. See `docs/V10_R23_REPORT.md`.

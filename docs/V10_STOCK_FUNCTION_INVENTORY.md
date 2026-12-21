@@ -123,3 +123,9 @@ SI stock identified, SR reconstructed (decoded), N native, V offline verificatio
 - `0x8001001C` trigger-level helper (s[0x126]==3) consumes the AUTO monitor bytes `sb[0..1]`: unreconstructed, not AUTO.
 - `0x80010DD0` key swallow + `s[0x142]` clear = AUTO hold exit (already in `kp_get_event`).
 - `s[0x78]`/`s[0xB8]`: per-channel measurement-item enable masks; worker CH-B gate native for roll.
+
+## R23 updates
+- `0x8001331C` fast-timebase driver, `0x8001058C` trigger probe (STOP branch unmapped), `0x80010720` ef!=0 ring geometry, `0x80010964` alignment, `0x800064E0` polyphase resampler (tables A `0x8002C5C4` public linear, B `0x8002BFB6` local-only): reconstructed in `fast_interp.c`, Unicorn-equal (5692 checks).
+- `0x80022278` zoom second-view builder, `0x8002239C` zoom handler (key `0x8D` = long-press of `0x0D`): native zoom with envelope and interpolation sources; `0x8001C42C` normal sample path, `0x8002217C` indicator, `[0x8009E314]`: unreconstructed.
+- `0x8001A1E4` (previously labelled `0x8001A1F0`) = PE11 key state machine, 15 ms timer `0x80182904`: reconstructed in `pwrkey.c` (unwired). Not front-end settling; no stock settling machine exists.
+- `0x800176B4` ef==1 worker branch: engines run on resampled buffers; top/base engine gated by `mask & 0x1808`; CH-B gated by `s[0x78]` (reason open).
