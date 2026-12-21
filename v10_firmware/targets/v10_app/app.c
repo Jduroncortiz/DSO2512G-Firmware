@@ -146,6 +146,7 @@ static int step_trig(struct app *a)
         a->wf_valid = 0; r = acq_session_capture(&a->ses);
         if (r) { a->last_err = r; a->faults++; a->st.valid = 0; a->wf_valid = 0; if (a->ses.state == ACQ_FAULT) a->phase = APP_FAULT; return r; }
         a->frames++; stats(a); (void)build_waveform(a, 0); if (a->phase == APP_FAULT) return a->last_err; stock_meas(a);
+        if (a->on_capture) a->on_capture(a->on_capture_ctx, a);
     }
     return FPGA_OK;
 }

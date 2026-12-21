@@ -51,6 +51,7 @@ struct app {
     struct kp kp; struct kp_hw khw; struct acq_timer ktimer; uint8_t kp_on, menu_item, popup; uint32_t b17_clear; uint32_t set_epoch, wf_epoch, key_events, key_last; int ctl_err;
     int cfg_reason;                 /* why the app is still in NO_CONFIG: 0 none, else acq_session/acq_timebase error */
     uint8_t bufA[APP_BUF], bufB[APP_BUF];
+    void (*on_capture)(void *ctx, struct app *a); void *on_capture_ctx;   /* R16: called once after every capture whose transfers all succeeded and whose display record + stock measurements were built (USB snapshot publisher); NULL = none */
 };
 /* R14 controls. Items of the INDEPENDENT (native, not the stock six-page) menu; navigation keys follow stock evidence (key 2 menu toggle = s[0x131], 0x10/0x11 item next/prev,
  * 6/8 value up/down, 9 exit). Every change is transactional: derive + validate, then commit; failure leaves the old settings untouched. */

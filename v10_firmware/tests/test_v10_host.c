@@ -41,6 +41,8 @@ void f1c_wr32(uint32_t a, uint32_t v)
     }
 }
 uint8_t f1c_rd8(uint32_t a) { (void)a; return 0; }
+uint16_t usb_rd16(uint32_t a) { (void)a; return 0; }
+void usb_wr16(uint32_t a, uint16_t v) { (void)a; (void)v; }
 void f1c_wr8(uint32_t a, uint8_t v) { (void)a; (void)v; }
 static int fails;
 #define CHECK(c, m) do { if (!(c)) { printf("FAIL %s (line %d)\n", m, __LINE__); fails++; } } while (0)

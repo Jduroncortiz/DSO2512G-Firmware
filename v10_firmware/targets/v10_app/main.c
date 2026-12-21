@@ -8,6 +8,7 @@
 #include "lcd_ctrl.h"
 #include "app.h"
 #include "nor_ro.h"
+#include "app_usb.h"
 #define STOCK_CPU_HZ 408000000u
 #define POLL 2000000u
 extern const struct lcd_backend v10_lcd_backend;
@@ -17,6 +18,7 @@ int v10_fpga_init(void);
 unsigned v10_panel_direct(void);
 int app_view_draw(const struct app *a, const struct lcd_backend *b);
 static struct app g_app;
+static struct app_usb g_usb;
 /* R12 board hooks: PD data port of the shift chain (PD17 data, PD18 latch, PD19 clock) and the 3 MHz down counter of timer 1 */
 static uint32_t pd_rd(void *c) { (void)c; return f1c_pio_read(F1C_PORT_D); }
 static void pd_wr(void *c, uint32_t v) { (void)c; f1c_pio_write(F1C_PORT_D, v); }
@@ -46,12 +48,13 @@ int main(void)
     else { g_app.phase = APP_FAULT; g_app.last_err = r; }
     say(r ? "FPGA FAIL\r\n" : "FPGA LINK OK\r\n");
     f1c_pio_config(F1C_PORT_D, 0x1800u, F1C_MODE_IN, F1C_PULL_DOWN);              /* PD11/PD12 inputs only, as stock 0x80012520 */
+    if (app_usb_init(&g_usb, &g_app, now_fn)) say("USB INACTIVE\r\n"); else say("USB CDC READY (UNVALIDATED)\r\n");      /* R16: failure leaves the instrument running */
     unsigned last = 0xFFu; uint32_t shown = 0xFFFFFFFFu;
     for (;;) {
         (void)app_step(&g_app);                                                   /* bounded; no-op without configuration */
         unsigned d = v10_panel_direct();                                          /* read-only row sample; key meaning is U */
         if (d != last) { last = d; say(d ? "ROW ACTIVE\r\n" : "ROWS IDLE\r\n"); }
         if (g_app.frames + g_app.wf_frames + g_app.key_events + g_app.set_epoch != shown || g_app.phase != APP_RUN) { if (g_app.frames + g_app.wf_frames + g_app.key_events + g_app.set_epoch != shown || shown == 0xFFFFFFFFu) { shown = g_app.frames + g_app.wf_frames + g_app.key_events + g_app.set_epoch; (void)app_view_draw(&g_app, &v10_lcd_backend); } }
-        if (f1c_delay_ms(20)) say("TIMER FAIL\r\n");
+        { uint32_t t0 = now_fn(); do { app_usb_service(&g_usb); } while ((uint32_t)(t0 - now_fn()) < 60000u); }      /* R16: 20 ms pacing replaced by a USB-servicing wait (3 MHz down counter); each service call is bounded */
     }
 }

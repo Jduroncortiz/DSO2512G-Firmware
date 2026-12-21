@@ -1,0 +1,60 @@
+#include "app_usb.h"
+static uint64_t g64(const uint8_t *s, unsigned o) { uint64_t v = 0; for (int i = 7; i >= 0; i--) v = v << 8 | s[o + (unsigned)i]; return v; }
+static uint32_t g32(const uint8_t *s, unsigned o) { return (uint32_t)s[o] | (uint32_t)s[o + 1] << 8 | (uint32_t)s[o + 2] << 16 | (uint32_t)s[o + 3] << 24; }
+static void copy(uint8_t *d, const uint8_t *s, uint32_t n) { for (uint32_t i = 0; i < n; i++) d[i] = s[i]; }
+void app_usb_publish(void *ctx, struct app *a)
+{
+    struct app_usb *u = (struct app_usb *)ctx; struct dso_snap *s; uint32_t n = 0, nb = 0; const uint8_t *pa, *pb = 0; const uint8_t *im = a->img; unsigned i;
+    pa = acq_session_samples(&a->ses, 0, &n);
+    if (!pa || !n || n > SNAP_MAX || !a->st.valid) return;                      /* never export a partial/failed capture: nothing is published */
+    if (im[2] == 1) { pb = acq_session_samples(&a->ses, 1, &nb); if (!pb || nb != n) return; }
+    if (!(s = dso_snap_begin(&u->snaps))) return;                              /* both slots busy (frozen + streaming): this capture is not exported */
+    s->acq_seq = a->ses.rec.seq; s->frames = a->frames; s->set_epoch = a->set_epoch; s->count = n; s->mask = (uint8_t)(pb ? 3u : 1u);
+    s->run = im[0]; s->mode = im[0]; s->chmode = im[2]; s->tb_idx = im[0x14]; s->a_vidx = im[0x4A]; s->b_vidx = im[0x8C]; s->a_cpl = im[0x74]; s->b_cpl = im[0xB4];
+    s->trig_src = im[0x40]; s->trig_sweep = im[0x41]; s->trig_slope = im[0x42]; s->trig_lvl = im[0x43]; s->sel = im[0x12E]; s->cal_state = a->nvm_cal_state == NVM_CAL_RECORD_UNVERIFIED ? 1u : 0u;
+    s->a_vdiv_uv = g32(im, 0x4C); s->b_vdiv_uv = g32(im, 0x90); s->tb_ns = g64(im, 0x18); s->hpos_ps = (int64_t)g64(im, 0x20);
+    s->a_pos_uv = (int64_t)g64(im, im[0] ? 0x58 : 0x80); s->b_pos_uv = (int64_t)g64(im, im[0] ? 0x98 : 0xC0);   /* run / stopped position words as in stock_meas */
+    s->g14 = 0; s->timing = 0;
+    { uint32_t win = (uint32_t)a->ses.cfg.win_last - (uint32_t)a->ses.cfg.win_first + 1u; if (a->ses.cfg.win_last >= a->ses.cfg.win_first && win) { s->g14 = 25000u * n / win; s->timing = 1; } }   /* nominal: window geometry is an inference (R15) */
+    for (i = 0; i < 2; i++) {
+        const struct app_stock_meas *m = &a->sm[i]; const struct wf_rec *r = i ? &a->wfb : &a->wfa;
+        s->m[i].valid = m->valid && a->sm_epoch == a->set_epoch; s->m[i].tim = m->tim; s->m[i].v = m->v; s->m[i].tb = m->tb; s->m[i].fq = m->fq;
+        s->stat_max[i] = r->stat_max; s->stat_min[i] = r->stat_min; copy(s->row_lo[i], r->row_lo, SNAP_COLS); copy(s->row_hi[i], r->row_hi, SNAP_COLS);
+    }
+    s->disp_ok = a->wf_valid && a->wf_epoch == a->set_epoch;
+    copy(s->a, pa, n); if (pb) copy(s->b, pb, n);
+    dso_snap_commit(&u->snaps);
+}
+void app_usb_info(void *ctx, struct dso_info *o)
+{
+    struct app_usb *u = (struct app_usb *)ctx; const struct app *a = u->app; const uint8_t *im = a->img;
+    uint8_t *p = (uint8_t *)o; for (unsigned i = 0; i < sizeof *o; i++) p[i] = 0;
+    o->phase = (uint8_t)a->phase; o->run = im[0]; o->mode = im[0]; o->chmode = im[2]; o->sel = im[0x12E]; o->tb_idx = im[0x14]; o->a_vidx = im[0x4A]; o->b_vidx = im[0x8C]; o->a_cpl = im[0x74]; o->b_cpl = im[0xB4];
+    o->trig_src = im[0x40]; o->trig_sweep = im[0x41]; o->trig_slope = im[0x42]; o->trig_lvl = im[0x43]; o->fe_ready = a->fe_ready; o->cal_state = a->nvm_cal_state == NVM_CAL_RECORD_UNVERIFIED ? 1u : 0u;
+    o->roll = im[0xED] != 0; o->link_ok = a->link_ok != 0; o->last_err = a->last_err; o->frames = a->frames; o->faults = a->faults; o->set_epoch = a->set_epoch;
+    o->a_vdiv_uv = g32(im, 0x4C); o->b_vdiv_uv = g32(im, 0x90); o->a_pos = (int32_t)g32(im, 0x50); o->b_pos = (int32_t)g32(im, 0x94); o->hpos_ps = (int64_t)g64(im, 0x20); o->tb_ns = g64(im, 0x18);
+}
+int app_usb_ctl(void *ctx, unsigned item, int dir)
+{
+    struct app_usb *u = (struct app_usb *)ctx; int r;
+    if (item >= DSO_CTL_COUNT) return DSO_RES_UNSUPPORTED;
+    r = app_ctl_adjust(u->app, item, dir);                                      /* identical validated, transactional path as the physical keys (phase/readiness gates inside) */
+    return r == 0 ? DSO_RES_OK : r == APP_ERR_CTL_LIMIT ? DSO_RES_LIMIT : r == APP_ERR_GATED ? DSO_RES_GATED : DSO_RES_REFUSED;
+}
+static uint32_t t_write(void *c, const uint8_t *p, uint32_t n) { return cdc_tx(&((struct app_usb *)c)->cdc, p, n); }
+static int t_rx(void *c) { return cdc_rx_byte(&((struct app_usb *)c)->cdc); }
+static int t_up(void *c) { return cdc_link_up(&((struct app_usb *)c)->cdc); }
+static uint32_t t_epoch(void *c) { return cdc_epoch(&((struct app_usb *)c)->cdc); }
+int app_usb_init(struct app_usb *u, struct app *a, uint32_t (*now)(void))
+{
+    struct dso_tx tx; int r; uint8_t *p = (uint8_t *)u;
+    for (unsigned i = 0; i < sizeof *u; i++) p[i] = 0;
+    u->app = a; dso_snap_init(&u->snaps);
+    u->ops.ctx = u; u->ops.info = app_usb_info; u->ops.ctl = app_usb_ctl;
+    tx.ctx = u; tx.write = t_write; tx.rx = t_rx; tx.up = t_up; tx.epoch = t_epoch;
+    cdc_init(&u->cdc, &u->mu, now, 3000000u); dso_proto_init(&u->proto, &u->ops, &tx, &u->snaps);
+    a->on_capture = app_usb_publish; a->on_capture_ctx = u;
+    if ((r = usb_musb_init(&u->mu)) || (r = usb_musb_connect(&u->mu))) { u->usb_err = r; return r; }
+    u->active = 1; return 0;
+}
+void app_usb_service(struct app_usb *u) { if (!u->active) return; cdc_service(&u->cdc); dso_proto_service(&u->proto); cdc_service(&u->cdc); }

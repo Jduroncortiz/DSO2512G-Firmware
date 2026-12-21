@@ -1,0 +1,36 @@
+/* V10-R16: native command protocol over the CDC byte stream. Syntax and the R8.1 command subset (#VER #WAV2 #WAV3 #FREEZE #UNFREEZE #KEY) follow
+ * docs/USB_COMMAND_REFERENCE.md; the native additions are listed in docs/V10_R16_REPORT.md. Everything is ASCII, LF-terminated replies. No memory/flash/FPGA/MMIO access
+ * is exposed. Single context (main loop). Replies are streamed through a bounded transport: a slow host stalls only the reply, never the instrument. */
+#ifndef DSO_PROTO_H
+#define DSO_PROTO_H
+#include <stdint.h>
+#include "dso_snap.h"
+#define DSO_LINE_MAX 96u
+#define DSO_BUF 704u
+enum dso_ctl_item { DSO_CTL_RUNSTOP = 0, DSO_CTL_TIMEBASE, DSO_CTL_CHMODE, DSO_CTL_A_RANGE, DSO_CTL_A_POS, DSO_CTL_A_CPL, DSO_CTL_B_RANGE, DSO_CTL_B_POS, DSO_CTL_B_CPL,
+                    DSO_CTL_SINGLE, DSO_CTL_CHSEL, DSO_CTL_TRIG_SRC, DSO_CTL_TRIG_SWEEP, DSO_CTL_TRIG_SLOPE, DSO_CTL_LEVEL_MODE, DSO_CTL_H_POS, DSO_CTL_COUNT };   /* same order as app_ctl_item */
+enum dso_ctl_res { DSO_RES_OK = 0, DSO_RES_LIMIT, DSO_RES_GATED, DSO_RES_REFUSED, DSO_RES_UNSUPPORTED };
+struct dso_info {
+    uint8_t phase;                  /* 0 boot, 1 no config, 2 run, 3 fault */
+    uint8_t run, mode, chmode, sel, tb_idx, a_vidx, b_vidx, a_cpl, b_cpl, trig_src, trig_sweep, trig_slope, trig_lvl, fe_ready, cal_state, roll, link_ok;
+    int32_t last_err; uint32_t frames, faults, set_epoch, a_vdiv_uv, b_vdiv_uv; int32_t a_pos, b_pos; int64_t hpos_ps; uint64_t tb_ns;
+};
+struct dso_ops {
+    void *ctx;
+    void (*info)(void *ctx, struct dso_info *o);
+    int  (*ctl)(void *ctx, unsigned item, int dir);        /* enum dso_ctl_res; same validated path as the physical controls */
+};
+struct dso_tx {                                            /* byte transport (CDC) */
+    void *ctx; uint32_t (*write)(void *, const uint8_t *, uint32_t); int (*rx)(void *); int (*up)(void *); uint32_t (*epoch)(void *);
+};
+struct dso_proto {
+    const struct dso_ops *ops; struct dso_tx tx; struct dso_snapctl *snaps;
+    char line[DSO_LINE_MAX + 1u]; uint32_t line_len; uint8_t overflow;
+    char buf[DSO_BUF]; uint32_t blen, boff;                 /* text part of the current reply */
+    const struct dso_snap *job; uint8_t kind; uint32_t body_pos, body_len; uint8_t n_grp, grp_src[3]; uint32_t grp_len[3];
+    uint32_t seen_epoch, exp_seq, n_cmd, n_err, n_abort;
+};
+void dso_proto_init(struct dso_proto *p, const struct dso_ops *ops, const struct dso_tx *tx, struct dso_snapctl *snaps);
+void dso_proto_service(struct dso_proto *p);               /* bounded: reads input while idle, streams the pending reply */
+int  dso_parse_u32(const char *s, uint32_t *out);
+#endif
