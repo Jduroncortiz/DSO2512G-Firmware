@@ -48,14 +48,24 @@ static const struct life_hooks g_lh = { { lh_gen, lh_acq, lh_usb, lh_lcd, lh_wd,
 #endif
 static int g_uart_ok;
 static void say(const char *s) { if (g_uart_ok) (void)f1c_uart_puts(2, s, POLL); }
-/* Watchdog policy (stock: enabled after FPGA init, interval 0xB, fed from a 2 s software timer): fed here at most once per second, only from the main loop and only while
- * the application is not in APP_FAULT. A permanent FPGA/acquisition fault therefore stops feeding and the unit resets instead of hiding the fault. The seconds value is U (A: ~16 s). */
-static uint32_t g_wd_t0; static unsigned g_wd_on;
+/* Watchdog policy (R20, evidence S: stock enables the watchdog after FPGA init with interval 0xB and feeds it from the main loop when the 2 s software timer 0x8009E858 (period 2,000,000 us,
+ * set at 0x80015754) expires, plus inside long UI/boot loops 0x800015C4/0x8000EC10; the seconds value of interval 0xB is U (generic table: ~16 s)). Native: one feed per second from the main loop only.
+ *  - healthy (RUN / NO_CONFIG) or peripheral failures that do not set APP_FAULT (USB, NOR, LCD handled elsewhere): feed.
+ *  - recoverable application fault (APP_FAULT with the FPGA link verified): feed while at most 5 bounded recovery attempts (1 per second, app_clear_fault) are made; 30 healthy seconds reset the budget.
+ *  - unrecoverable (FPGA link never verified) or recovery budget exhausted: stop feeding -> the watchdog resets the unit (a reset loop here is deliberate and visible, never hidden by feeding).
+ * Exceptions never feed. Shutdown stops feeding only as its explicit step. */
+static uint32_t g_wd_t0; static unsigned g_wd_on, g_rec_tries, g_ok_ticks;
 static void wd_service(void)
 {
-    if (!g_wd_on || g_wd_stop || g_app.phase == APP_FAULT) return;
+    if (!g_wd_on || g_wd_stop) return;
     if ((uint32_t)(g_wd_t0 - now_fn()) < 3000000u) return;
-    g_wd_t0 = now_fn(); plat_wdog_feed();
+    g_wd_t0 = now_fn();
+    if (g_app.phase == APP_FAULT) {
+        g_ok_ticks = 0;
+        if (!g_app.link_ok || g_rec_tries >= 5u) return;                          /* unrecoverable / exhausted: no feed */
+        g_rec_tries++; (void)app_clear_fault(&g_app);
+    } else if (g_rec_tries && ++g_ok_ticks >= 30u) { g_rec_tries = 0; g_ok_ticks = 0; }
+    plat_wdog_feed();
 }
 int main(void)
 {
@@ -66,13 +76,19 @@ int main(void)
     plat_mmu_table(__ttb); plat_mmu_enable(__ttb);                                /* stock-equal map: DRAM write-through cacheable, all else uncached (MMIO/USB FIFO/LCD safe); no DMA is used, so no cache maintenance */
 #endif
 #ifndef V10_NO_LATCH
-    plat_latch_assert();                                                          /* stock asserts PE6 high; role U; ordering deviation documented */
+    plat_latch_assert();                                                          /* stock 0x8001A17C: PE6 output, high (role U) */
+#ifndef V10_NO_PE6_PULSE
+    plat_latch_release();                                                         /* stock 0x8001D6F4(0) right after: PE6 low until timer1/UART2/banner/SPI0 pins/PWM pins are initialised (R20: reproduced, the unexplained pulse may reset an external device) */
+#endif
 #endif
     life_init(&g_life);
     if (f1c_timer1_init()) return 1;
     f1c_pio_config(F1C_PORT_D, 0x6000u, 3, F1C_PULL_DOWN);
     g_uart_ok = (f1c_uart_init(2, STOCK_CPU_HZ, 115200) == 0);
-    say("\r\nDSO2512G V10 APP R19 EXPERIMENTAL (NOT HARDWARE VALIDATED)\r\n");
+    say("\r\nDSO2512G V10 APP R20 EXPERIMENTAL (NOT HARDWARE VALIDATED)\r\n");
+#ifndef V10_NO_LATCH
+    plat_latch_assert();                                                          /* stock 0x8001D6F4(1) after the pin/timer/UART init: PE6 high; stays high */
+#endif
     if (v10_lcd_start()) { say("FAIL LCD\r\n"); return 2; }
     (void)lcd_fill_rect(&v10_lcd_backend, 0, 0, LCD_W, LCD_H, 0x0000);
     if (f1c_pwm1_init(10000u, POLL)) { say("FAIL PWM\r\n"); return 3; }

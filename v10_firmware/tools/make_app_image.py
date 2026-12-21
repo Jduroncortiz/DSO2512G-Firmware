@@ -18,6 +18,7 @@ def check_header(img):
     if len(img) < HDR + 4: return ['image too short']
     if img[:8] != b'\xff' * 8: errs.append('bytes 0..7 must be FF')
     if img[8:12] != b'.EXE': errs.append('magic .EXE missing')
+    if img[4:12] == b'eGON.EXE': errs.append('header bytes 4..11 == eGON.EXE: boot0 (0x1F8..0x24C) takes its lock-block PROGRAMMING path for this magic; refused')
     if img[0x14:0x18] != b'EXEC': errs.append('magic EXEC missing')
     if img[0x18:0x20] != b'\0' * 8: errs.append('reserved bytes 0x18..0x1F not zero')
     size = struct.unpack_from('<I', img, 0x10)[0]

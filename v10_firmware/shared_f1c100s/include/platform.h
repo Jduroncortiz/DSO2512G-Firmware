@@ -24,7 +24,7 @@ void plat_wdog_enable(void);                                  /* stock sequence;
 void plat_lradc_init(void);
 void plat_mmu_table(uint32_t t[PLAT_TTB_ENTRIES]);            /* flat identity map; DRAM write-through cacheable (C=1,B=0), everything else uncached; AP=3, domain 0 */
 void plat_mmu_enable(uint32_t *table);                        /* stock order: TTB, drain+TLB flush, domain 1, MMU, I-cache, D-cache; DEVIATION: caches invalidated first. ARM only */
-void plat_latch_assert(void);                                 /* PE6 data high then output (DEVIATION from stock order: no low glitch); role of PE6 is U */
+void plat_latch_assert(void);                                 /* PE6 data high then output (config/set order deviates from stock only in avoiding a low glitch); role of PE6 is U. R20: main reproduces the stock high-low-high pulse */
 void plat_latch_release(void);                                /* PE6 low (stock low-battery / auto-off tail); NOT called by default */
 void plat_vectors_image(uint32_t v[16], const uint32_t addr[8]);   /* 8 x ldr pc + 8 literals at 0x0 (stock copies a block there) */
 void plat_vectors_install(void);                  /* ARM only: writes the 64-byte block at physical address 0 */

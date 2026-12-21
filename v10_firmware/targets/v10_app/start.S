@@ -15,6 +15,9 @@ _start:
     ldr  sp, =__stack_fiq
     msr  cpsr_c, #0xD3             /* SVC, IRQ and FIQ masked: this firmware polls */
     ldr  sp, =__stack_top
+    mrc  p15, 0, r0, c1, c0, 0     /* R20: clear SCTLR.V (low vectors), as the stock startup does (S) - our vectors live at address 0 */
+    bic  r0, r0, #0x2000
+    mcr  p15, 0, r0, c1, c0, 0
     ldr  r1, =0x01C20CB0           /* watchdog restart key (stock feed 0x800047F8) */
     ldr  r0, =0x14AF
     str  r0, [r1]

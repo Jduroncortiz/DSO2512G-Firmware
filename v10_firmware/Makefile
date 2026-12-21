@@ -3,7 +3,7 @@ include ../toolchain.mk
 .DEFAULT_GOAL := all
 SH := shared_f1c100s
 BD := boards/v10_pcb1011
-CFLAGS := -mcpu=arm926ej-s -marm -mfloat-abi=soft -ffreestanding -fno-builtin -fno-common -ffunction-sections -fdata-sections -fno-stack-protector -Os -Wall -Wextra -Werror -I$(SH)/include -I$(BD)
+CFLAGS := -mcpu=arm926ej-s -marm -mfloat-abi=soft -ffreestanding -fno-builtin -fno-common -ffunction-sections -fdata-sections -fno-stack-protector -fstack-usage -Os -Wall -Wextra -Werror -I$(SH)/include -I$(BD)
 OUT := out
 # Stock-derived LCD init table (NOT shipped in the public archive): generated locally from YOUR compatible stock body, e.g.
 #   make STOCK_BODY=/path/stock_body.bin      (or provide your own file: make LCD_INIT_SEQ=/path/lcd_init_seq.c)
@@ -112,6 +112,9 @@ hosttest-r19-life:
 
 hosttest-r20-zoomauto:
 	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include tests/test_r20_zoomauto_host.c $(SH)/src/zoom_auto.c -o $(OUT)/test_r20_zoomauto_host && $(OUT)/test_r20_zoomauto_host
+
+stack-check: v10_app
+	python3 tools/stack_report.py $(OUT)/v10_app.elf $(OUT) --limit $$($(NM) $(OUT)/v10_app.elf | awk '/ __stack_top/{t=strtonum("0x"$$1)} / __stack_bottom/{b=strtonum("0x"$$1)} END{print t-b}')
 
 hosttest-r18:
 	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include tests/test_r18_power_host.c $(SH)/src/power.c -o $(OUT)/test_r18_power_host && $(OUT)/test_r18_power_host
