@@ -134,7 +134,8 @@ int app_view_draw(const struct app *a, const struct lcd_backend *b)
     if (a->sm[0].valid && a->sm_epoch == a->set_epoch && a->wf_epoch == a->set_epoch) {
         const struct meas_stock_out *v = &a->sm[0].v; const struct meas_stock_tb *t = &a->sm[0].tb; char *q = m;
         q = cat(q, "STK PP "); q = volt_txt(q, (v->pp) * pmul(a, 0)); q = cat(q, " AVG "); q = volt_txt(q, (v->avg < 0 ? -v->avg : v->avg) * pmul(a, 0)); q = cat(q, " RMS "); q = volt_txt(q, (v->rms) * pmul(a, 0));
-        q = cat(q, " TOP "); q = volt_txt(q, (t->top < 0 ? -t->top : t->top) * pmul(a, 0)); q = cat(q, " BAS "); q = volt_txt(q, (t->base < 0 ? -t->base : t->base) * pmul(a, 0)); *q = 0;
+        if (!a->sm[0].tb_off) { q = cat(q, " TOP "); q = volt_txt(q, (t->top < 0 ? -t->top : t->top) * pmul(a, 0)); q = cat(q, " BAS "); q = volt_txt(q, (t->base < 0 ? -t->base : t->base) * pmul(a, 0)); } else q = cat(q, " TOP/BASE N/A");   /* R24: stock never runs the top/base engine with the reachable masks (7) */
+        *q = 0;
         if ((r = lcd_fill_rect(b, 0, PY + PH + 40, LCD_W, 9, 0x0000))) return r;
         if ((r = gfx_text(b, 4, PY + PH + 41, m, 1, 0x07E0, 0x0000)) < 0) return r;
     } else if (a->st.valid && a->st.n && a->wf_epoch == a->set_epoch && a->nom.valid) {

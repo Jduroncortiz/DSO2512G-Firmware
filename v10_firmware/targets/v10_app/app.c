@@ -72,7 +72,7 @@ static void stock_meas(struct app *a)
         if (!d || !n || n > APP_BUF || !a->wf_valid) continue;
         { int32_t vd = (int32_t)(uint32_t)rd64i(a->img + vo); int64_t pos = (int64_t)rd64i(a->img + po); uint16_t g = (uint16_t)(a->img[go] | a->img[go + 1] << 8);
           meas_stock_volts_n(d, n, r->stat_max, r->stat_min, vd, pos, g, &m->v);
-          meas_stock_topbase(d, n, m->v.raw_max, m->v.raw_min, r->stat_max, r->stat_min, vd, pos, g, &m->tb);
+          if (!m->tb_off) meas_stock_topbase(d, n, m->v.raw_max, m->v.raw_min, r->stat_max, r->stat_min, vd, pos, g, &m->tb);
           { uint32_t win = (uint32_t)a->ses.cfg.win_last - (uint32_t)a->ses.cfg.win_first + 1u;
             if (a->ses.cfg.win_last >= a->ses.cfg.win_first && win) { uint32_t g14 = fast ? 25000u : 25000u * n / win; if (!a->ses.rec.partial) { meas_stock_freq(d, n, m->v.raw_max, m->v.raw_min, r->stat_max, r->stat_min, a->img[1], a->img[0x14], rd64i(a->img + 0x18), g14, &m->fq); m->tim = 1; } } } }
         m->valid = 1;
