@@ -22,10 +22,12 @@ struct dso_info {
     uint8_t auto_st, auto_stage, auto_iter, auto_hold; uint32_t auto_runs; int32_t auto_err;   /* R22 read-only AUTO status (no remote activation) */
     int32_t last_err; uint32_t frames, faults, set_epoch, a_vdiv_uv, b_vdiv_uv; int32_t a_pos, b_pos; int64_t hpos_ps; uint64_t tb_ns;
 };
+struct dso_rec_info { int32_t err; uint32_t count, cap, open_n, slot; uint8_t open, tb_idx, chmode, ef, a_probe, b_probe; uint16_t win_first, win_last; };   /* R24 saved-record browser (read-only) */
 struct dso_ops {
     void *ctx;
     void (*info)(void *ctx, struct dso_info *o);
     int  (*ctl)(void *ctx, unsigned item, int dir);        /* enum dso_ctl_res; same validated path as the physical controls */
+    int  (*rec)(void *ctx, int n, struct dso_rec_info *o); /* R24: n >= 0 open record n for viewing, -1 status, -2 close; READ-ONLY (flash is never written); NULL = unsupported */
 };
 struct dso_tx {                                            /* byte transport (CDC) */
     void *ctx; uint32_t (*write)(void *, const uint8_t *, uint32_t); int (*rx)(void *); int (*up)(void *); uint32_t (*epoch)(void *);

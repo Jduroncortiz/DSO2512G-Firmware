@@ -26,6 +26,13 @@ static const struct fe_pd PD = { prd, pwr, 0, pcfg };
 static uint32_t clk = 0xF0000000u; static uint32_t now(void) { clk -= 3000; return clk; }
 static int fresh(struct app *a) { failbr = 0; return app_init(a, &OPS) || app_load_settings(a, NULL, 250000000u) || app_set_hw(a, &PD, now); }
 static int warm(struct app *a, unsigned n) { for (unsigned i = 0; i < n && !a->wf_valid; i++) (void)app_step(a); return a->wf_valid && a->phase == APP_RUN; }
+static int rec_rd_fake(uint32_t addr, uint8_t *b, uint32_t n)
+{   /* FORMAT VECTORS built from the recovered layout (not instrument data): 1 record in slot 4 */
+    for (uint32_t i = 0; i < n; i++) b[i] = 0;
+    if (addr == SR_INDEX_ADDR) { b[0] = 4; b[0x200] = 250; b[0x204] = 1; return 0; }
+    if (addr == SR_DATA_ADDR + 4u * SR_SLOT_LEN) { for (uint32_t i = 0; i < 4u * SR_COLS && i < n; i++) b[i] = (uint8_t)(i * 3u); b[0x4B0 + 0x14] = 12; b[0x4B0 + 0xE2] = 0x2B; b[0x4B0 + 0xE3] = 1; return 0; }
+    return -1;
+}
 int main(void)
 {
     static struct app a; static struct app_usb u; struct dso_info in; unsigned found = 0;
@@ -134,6 +141,15 @@ int main(void)
         CK(a.frames >= 1 && a.wf_valid == 0 && a.wf_err == APP_ERR_LIMIT && a.fi_valid == 0);
         CK(app_usb_init(&u, &a, now) == 0); app_usb_publish(&u, &a); app_usb_info(&u, &in); CK(in.limit == 1 && in.interp == 0);
     } else CK(0);
+    /* ---- L) R24: saved-record viewer is read-only and never touches live state ---- */
+    CK(fresh(&a) == 0); CK(warm(&a, 4000));
+    { uint8_t img0[ACQ_SET_IMG]; for (unsigned i = 0; i < ACQ_SET_IMG; i++) img0[i] = a.img[i]; uint32_t fr = a.frames, ep = a.set_epoch; uint8_t wv = a.wf_valid; int nb = nbr;
+      CK(app_rec_open(&a, 0) == SR_ERR_READ && a.rv_valid == 0);                                             /* no reader: unavailable */
+      app_set_rec_reader(&a, rec_rd_fake);
+      CK(app_rec_open(&a, 0) == 0 && a.rv_valid == 1 && a.rv_slot == 4 && a.rv.set[0x14] == 12 && a.rv.rows[0][2] == 6);
+      CK(!memcmp(img0, a.img, ACQ_SET_IMG) && a.frames == fr && a.set_epoch == ep && a.wf_valid == wv && nbr == nb);   /* live settings, epoch, waveform and FPGA traffic untouched */
+      CK(app_rec_open(&a, 1) == SR_ERR_EMPTY && a.rv_valid == 0);                                            /* refused record never stays "open" */
+      CK(app_rec_open(&a, 0) == 0); app_rec_close(&a); CK(a.rv_valid == 0 && !memcmp(img0, a.img, ACQ_SET_IMG)); }
     printf("R23 fast-timebase app: %d checks, %d failures\n", checks, fails);
     return fails != 0;
 }

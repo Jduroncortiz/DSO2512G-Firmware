@@ -97,6 +97,20 @@ static int draw_menu(const struct app *a, const struct lcd_backend *b)
     }
     return 0;
 }
+/* R24: read-only viewer of a STORED record (rows of the stored display record + stored timebase/window); clearly NOT a live capture, no live measurements are shown with it. */
+static int draw_rec(const struct app *a, const struct lcd_backend *b)
+{
+    static const uint16_t col[2] = { 0xFD20, 0xB81F }; char t[56], *o = t; int r; const unsigned first = (unsigned)(a->rv.set[0xE0] | a->rv.set[0xE1] << 8), last = (unsigned)(a->rv.set[0xE2] | a->rv.set[0xE3] << 8);
+    if ((r = draw_panel(b, PY, PH, &a->wfa, &a->wfb, 0, 1, 0, col))) return r;
+    for (int ch = 0; ch < (a->rv.set[2] ? 2 : 1); ch++)
+        for (unsigned x = first; x <= last && x < SR_COLS; x++) {
+            int y0 = PY + (int)a->rv.rows[2 * ch + 1][x] * PH / 256, y1 = PY + (int)a->rv.rows[2 * ch][x] * PH / 256;
+            if (y1 < y0) y1 = y0;
+            if ((r = gfx_vline(b, PX + (int)x, y0, y1 - y0 + 1, col[ch]))) return r;
+        }
+    o = cat(o, "SAVED RECORD "); o = u32s(o, a->rv_n + 1u); *o++ = '/'; o = u32s(o, a->rix.count); o = cat(o, " SLOT "); o = u32s(o, a->rv_slot); o = cat(o, "  NOT LIVE  TB IDX "); o = u32s(o, a->rv.set[0x14]); *o = 0;
+    return gfx_text(b, PX + 4, PY + 2, t, 1, 0xF81F, 0x0000) < 0 ? -1 : 0;
+}
 int app_view_draw(const struct app *a, const struct lcd_backend *b)
 {
     static const char *const ph[] = { "BOOT", "NO CONFIG", "RUN", "FAULT" };
@@ -109,7 +123,8 @@ int app_view_draw(const struct app *a, const struct lcd_backend *b)
     if (a->cfg_reason == 0 && a->phase != APP_BOOT && a->set.rate_d) { char t[40]; *scale_txt(t, a) = 0; if ((r = gfx_text(b, 150, 4, t, 1, 0x07FF, 0x0000)) < 0) return r; }
     if (a->phase == APP_RUN && a->use_trig) { const uint8_t *s = a->img; char t[48]; o = t; o = cat(o, "SEL "); o = cat(o, s[2] == 1 && s[0x12E] ? "CH2" : "CH1"); o = cat(o, " TRG "); o = cat(o, s[2] == 1 && s[0x40] ? "CH2 " : "CH1 "); o = cat(o, s[0x41] ? "normal " : "Auto "); o = cat(o, s[0x42] ? "Fall " : "Rise "); o = cat(o, s[0x43] ? "Man" : "AutoLvl"); *o = 0; if ((r = gfx_text(b, 150, 13, t, 1, 0xFFFF, 0x0000)) < 0) return r; }
     if (a->img[0x145]) { char t[32], *q = t; q = cat(q, "ZOOM TB "); q = u32s(q, a->img[0x14]); q = cat(q, ">"); q = u32s(q, a->img[0x144]); *q = 0; if ((r = gfx_text(b, 250, 14, t, 1, 0xAFE5, 0x0000)) < 0) return r; }   /* R24: zoom active: main -> second-view timebase index (stock s[0x14], s[0x144]) */
-    if ((r = draw_wave(a, b))) return r;
+    if (a->rv_valid) { if ((r = draw_rec(a, b))) return r; }
+    else if ((r = draw_wave(a, b))) return r;
     if (a->img[0x131] & 1) { if ((r = draw_menu(a, b))) return r; }
     if (a->wf_valid && a->wf_epoch != a->set_epoch && (r = gfx_text(b, PX + 4, PY + PH - 12, "RETAINED: OLD SETTINGS", 1, 0xFD20, 0x0000)) < 0) return r;
     if ((r = lcd_fill_rect(b, 0, PY + PH + 4, LCD_W, 50, 0x0000))) return r;

@@ -268,6 +268,18 @@ static int roll_service(struct app *a)
     if (a->on_capture) a->on_capture(a->on_capture_ctx, a);
     return FPGA_OK;
 }
+void app_set_rec_reader(struct app *a, sr_read_fn rd) { if (a) a->rec_rd = rd; }
+int app_rec_open(struct app *a, int n)
+{
+    uint32_t slot = 0; int e;
+    if (!a) return SR_ERR_ARG;
+    a->rv_valid = 0;
+    if (!a->rec_rd) return a->rv_err = SR_ERR_READ;
+    e = sr_load(a->rec_rd, n, &a->rix, &a->rv, &slot, a->rwork);                    /* rv is written only after every check passed; count/cap in rix are informational */
+    if (e) return a->rv_err = e;
+    a->rv_valid = 1; a->rv_n = (uint32_t)n; a->rv_slot = slot; a->rv_err = 0; return 0;
+}
+void app_rec_close(struct app *a) { if (a) a->rv_valid = 0; }
 void app_freq_poll(struct app *a)
 {
     uint32_t v, c, g; uint64_t out;

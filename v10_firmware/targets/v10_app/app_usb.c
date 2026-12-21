@@ -53,6 +53,17 @@ int app_usb_ctl(void *ctx, unsigned item, int dir)
     r = app_ctl_adjust(u->app, item, dir);                                      /* identical validated, transactional path as the physical keys (phase/readiness gates inside) */
     return r == 0 ? DSO_RES_OK : r == APP_ERR_CTL_LIMIT ? DSO_RES_LIMIT : r == APP_ERR_GATED ? DSO_RES_GATED : DSO_RES_REFUSED;
 }
+static int app_usb_rec(void *c, int n, struct dso_rec_info *o)
+{
+    struct app *a = ((struct app_usb *)c)->app; int e = 0;
+    for (unsigned i = 0; i < sizeof *o; i++) ((uint8_t *)o)[i] = 0;
+    if (n == -2) app_rec_close(a);
+    else if (n >= 0) { if ((e = app_rec_open(a, n))) return e; }
+    else if (!a->rv_valid) { if (!a->rec_rd) return SR_ERR_READ; if (a->rec_rd(SR_INDEX_ADDR, a->rwork, SR_INDEX_LEN)) return SR_ERR_READ; if ((e = sr_parse_index(a->rwork, &a->rix))) return e; }
+    o->count = a->rix.count; o->cap = a->rix.cap;
+    if (a->rv_valid) { const uint8_t *s = a->rv.set; o->open = 1; o->open_n = a->rv_n; o->slot = a->rv_slot; o->tb_idx = s[0x14]; o->chmode = s[2]; o->ef = s[0xEF]; o->win_first = (uint16_t)(s[0xE0] | s[0xE1] << 8); o->win_last = (uint16_t)(s[0xE2] | s[0xE3] << 8); o->a_probe = s[0x75]; o->b_probe = s[0xB5]; }
+    return 0;
+}
 static uint32_t t_write(void *c, const uint8_t *p, uint32_t n) { return cdc_tx(&((struct app_usb *)c)->cdc, p, n); }
 static int t_rx(void *c) { return cdc_rx_byte(&((struct app_usb *)c)->cdc); }
 static int t_up(void *c) { return cdc_link_up(&((struct app_usb *)c)->cdc); }
@@ -62,7 +73,7 @@ int app_usb_init(struct app_usb *u, struct app *a, uint32_t (*now)(void))
     struct dso_tx tx; int r; uint8_t *p = (uint8_t *)u;
     for (unsigned i = 0; i < sizeof *u; i++) p[i] = 0;
     u->app = a; dso_snap_init(&u->snaps);
-    u->ops.ctx = u; u->ops.info = app_usb_info; u->ops.ctl = app_usb_ctl;
+    u->ops.ctx = u; u->ops.info = app_usb_info; u->ops.ctl = app_usb_ctl; u->ops.rec = app_usb_rec;
     tx.ctx = u; tx.write = t_write; tx.rx = t_rx; tx.up = t_up; tx.epoch = t_epoch;
     cdc_init(&u->cdc, &u->mu, now, 3000000u); dso_proto_init(&u->proto, &u->ops, &tx, &u->snaps);
     a->on_capture = app_usb_publish; a->on_capture_ctx = u;

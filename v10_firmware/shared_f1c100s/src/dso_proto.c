@@ -161,6 +161,21 @@ static void cmd_freq(struct dso_proto *p)
     if (in.fq_state == 1) wk(&o, ",RAW=", in.fq_raw);
     ws(&o, ",UNIT=UNKNOWN,VALIDATED=0\n"); text_done(p, &o);       /* reference clock and unit of RAW are not established (stock prints only RAW/1000): never presented as Hz */
 }
+static void cmd_rec(struct dso_proto *p, const char *a1)
+{
+    struct dso_rec_info ri; struct w o = { p->buf, p->buf + DSO_BUF, 0 }; int n = -1, r;
+    if (!p->ops->rec) { reply(p, "#ERR,UNSUPPORTED\n"); return; }
+    if (a1) {
+        if (eq(a1, "CLOSE")) n = -2;
+        else { uint32_t v = 0; const char *c = a1; if (!*c) { reply(p, "#ERR\n"); return; } for (; *c; c++) { if (*c < '0' || *c > '9' || v > 100000u) { reply(p, "#ERR\n"); return; } v = v * 10u + (uint32_t)(*c - '0'); } n = (int)v; }
+    }
+    r = p->ops->rec(p->ops->ctx, n, &ri);
+    if (r) { ws(&o, "#ERR,REC,"); wki(&o, "CODE=", r); ws(&o, "\n"); text_done(p, &o); return; }          /* unreadable / uninitialised / malformed: reported, never repaired */
+    ws(&o, "#OK,REC,READONLY=1,STORE=NOR,LIVE=0"); wk(&o, ",COUNT=", ri.count); wk(&o, ",CAP=", ri.cap);
+    if (ri.open) { wk(&o, ",OPEN=", ri.open_n); wk(&o, ",SLOT=", ri.slot); wk(&o, ",TB_IDX=", ri.tb_idx); wk(&o, ",CHMODE=", ri.chmode); wk(&o, ",MODE_EF=", ri.ef); wk(&o, ",WIN_FIRST=", ri.win_first); wk(&o, ",WIN_LAST=", ri.win_last); wk(&o, ",A_PROBE=", ri.a_probe); wk(&o, ",B_PROBE=", ri.b_probe); ws(&o, ",KIND=DISPLAYROWS,RAW=0"); }
+    else ws(&o, ",OPEN=NONE");
+    ws(&o, "\n"); text_done(p, &o);        /* a stored record is never a live capture: LIVE=0, display rows only (never raw ADC samples), no export through #WAV2/#WAV3 */
+}
 static void cmd_gen(struct dso_proto *p)
 {
     struct dso_info in; struct w o = { p->buf, p->buf + DSO_BUF, 0 }; p->ops->info(p->ops->ctx, &in);
@@ -180,11 +195,13 @@ static void handle(struct dso_proto *p, char *l)
     if (*c == ',') { *c = 0; a1 = c + 1; for (c = a1; *c && *c != ','; c++) { } if (*c == ',') { *c = 0; a2 = c + 1; } }
     p->n_cmd++;
     if (eq(l, "#VER") && !a1) { reply(p, "#OK,V10-NATIVE R16 PROTO=2 EXPERIMENTAL\n"); return; }          /* distinct from the modified-stock string "V2.0.5-III G3-USB-0.2 EXPERIMENTAL" */
-    if (eq(l, "#CAPS") && !a1) { reply(p, "#OK,CAPS,PROTO=2,FW=V10-NATIVE-R16,CMDS=VER|CAPS|STATUS|FREQ?|AUTO?|SET?|MEAS|WAV2|WAV3|FREEZE|UNFREEZE|KEY|RUN|STOP|SINGLE|TB|CHSEL|CHMODE|RANGE|POS|CPL|TRIG|HPOS,WAV3=1,WAV2=1,ROLL=WAV2|MEAS,ROLLRAW=0,ENC=U8OFF128,MAXCNT=3000,UNSUPPORTED=MODE|MEM|FLASH|FPGA|CAL|RAWROLL\n"); return; }
+    if (eq(l, "#CAPS") && !a1) { reply(p, "#OK,CAPS,PROTO=2,FW=V10-NATIVE-R16,CMDS=VER|CAPS|STATUS|FREQ?|REC?|REC|AUTO?|SET?|MEAS|WAV2|WAV3|FREEZE|UNFREEZE|KEY|RUN|STOP|SINGLE|TB|CHSEL|CHMODE|RANGE|POS|CPL|TRIG|HPOS,WAV3=1,WAV2=1,ROLL=WAV2|MEAS,ROLLRAW=0,ENC=U8OFF128,MAXCNT=3000,UNSUPPORTED=MODE|MEM|FLASH|FPGA|CAL|RAWROLL\n"); return; }
     if (eq(l, "#STATUS") && !a1) { cmd_status(p); return; }
     if (eq(l, "#AUTO?") && !a1) { cmd_auto(p); return; }
     if (eq(l, "#AUTO")) { reply(p, "#ERR,DENIED\n"); return; }          /* R22: AUTO is local-key only */
     if (eq(l, "#FREQ?") && !a1) { cmd_freq(p); return; }
+    if (eq(l, "#REC?") && !a1) { cmd_rec(p, 0); return; }
+    if (eq(l, "#REC") && a1 && !a2) { cmd_rec(p, a1); return; }
     if (eq(l, "#GEN?") && !a1) { cmd_gen(p); return; }
     if (eq(l, "#GEN")) { reply(p, "#ERR,DENIED\n"); return; }                /* no remote generator control in R17 */
     if (eq(l, "#SET?") && !a1) { cmd_set(p); return; }

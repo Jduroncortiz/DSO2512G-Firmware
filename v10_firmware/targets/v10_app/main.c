@@ -97,7 +97,7 @@ int main(void)
     plat_wdog_feed();
     int r = v10_fpga_init();
     if (!r) r = app_init(&g_app, &v10_fpga_ops);
-    if (!r) { int nr = nor_ro_init(); if (nr) say("FAIL NOR INIT\r\n"); if (!app_load_persistent(&g_app, nr ? 0 : nor_ro_read, ACQ_TB_REG7_DEFAULT_CLOCK)) { (void)app_set_hw(&g_app, &g_pd, now_fn); app_set_keys(&g_app, &g_khw); } else say("PERSIST GATED\r\n"); }      /* R13: READ-ONLY flash (settings 0x2B0000, calibration 0x2B1000); never written; failure -> gated */
+    if (!r) { int nr = nor_ro_init(); if (nr) say("FAIL NOR INIT\r\n"); if (!app_load_persistent(&g_app, nr ? 0 : nor_ro_read, ACQ_TB_REG7_DEFAULT_CLOCK)) { (void)app_set_hw(&g_app, &g_pd, now_fn); app_set_rec_reader(&g_app, nr ? 0 : nor_ro_read); app_set_keys(&g_app, &g_khw); } else say("PERSIST GATED\r\n"); }      /* R13: READ-ONLY flash (settings 0x2B0000, calibration 0x2B1000); never written; failure -> gated */
     else { g_app.phase = APP_FAULT; g_app.last_err = r; }
     plat_wdog_feed(); plat_wdog_enable(); g_wd_t0 = now_fn(); g_wd_on = 1;           /* stock order: watchdog after FPGA init */
     plat_lradc_init();                                                            /* stock 0x80014BC0, after the watchdog */

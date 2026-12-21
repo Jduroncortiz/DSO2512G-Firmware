@@ -197,7 +197,8 @@ static struct dso_snapctl sc; static struct dso_proto pr;
 static struct dso_info g_info; static int ctl_calls, ctl_ret; static unsigned ctl_item; static int ctl_dir;
 static void ops_info(void *c, struct dso_info *o) { (void)c; *o = g_info; }
 static int ops_ctl(void *c, unsigned it, int d) { (void)c; ctl_calls++; ctl_item = it; ctl_dir = d; return ctl_ret; }
-static const struct dso_ops ops = { 0, ops_info, ops_ctl };
+static int rec_calls, rec_ret; static int ops_rec(void *c, int n, struct dso_rec_info *o) { (void)c; rec_calls++; for (unsigned i = 0; i < sizeof *o; i++) ((uint8_t *)o)[i] = 0; if (rec_ret) return rec_ret; o->count = 2; o->cap = 250; if (n >= 0) { o->open = 1; o->open_n = (uint32_t)n; o->slot = 7; o->tb_idx = 16; o->chmode = 1; o->win_last = 299; } return 0; }
+static const struct dso_ops ops = { 0, ops_info, ops_ctl, ops_rec };
 static char rxq[4096]; static unsigned rxn, rxp; static char txo[16384]; static unsigned txn; static unsigned tx_limit = 0xFFFFFFFFu; static int link_up = 1; static uint32_t ep_n = 1;
 static uint32_t x_write(void *c, const uint8_t *p, uint32_t n) { (void)c; if (n > tx_limit) n = tx_limit; if (txn + n > sizeof txo) n = (uint32_t)(sizeof txo - txn); memcpy(txo + txn, p, n); txn += n; return n; }
 static int x_rx(void *c) { (void)c; return rxp < rxn ? (unsigned char)rxq[rxp++] : -1; }
@@ -259,6 +260,11 @@ static void t_proto(void)
     /* R23: resampled (fast-timebase) captures: display columns and stock-engine measurements are exported with explicit provenance, raw samples never */
     sc.slot[sc.latest].interp = 1; g_info.interp = 1;
     send("#WAV3,1\n"); CK(!strcmp(txo, "#ERR,UNAVAILABLE,INTERPRAW\n"));
+    /* R24: saved-record browser: read-only metadata, never a live capture, no export of stored rows as samples */
+    send("#REC?\n"); CK(!strcmp(txo, "#OK,REC,READONLY=1,STORE=NOR,LIVE=0,COUNT=2,CAP=250,OPEN=NONE\n"));
+    send("#REC,1\n"); CK(strstr(txo, ",OPEN=1,SLOT=7,TB_IDX=16,CHMODE=1,") && strstr(txo, "KIND=DISPLAYROWS,RAW=0") && strstr(txo, "LIVE=0"));
+    send("#REC,CLOSE\n"); CK(strstr(txo, "#OK,REC") != 0); send("#REC,x\n"); CK(!strcmp(txo, "#ERR\n")); send("#REC,\n"); CK(strstr(txo, "#ERR") != 0);
+    rec_ret = -101; send("#REC,0\n"); CK(!strcmp(txo, "#ERR,REC,CODE=-101\n")); rec_ret = 0;
     /* R24: probe metadata: voltage fields are ADC-referred, the ratio is reported (never pre-applied) */
     g_info.a_probe = 1; g_info.b_probe = 2; send("#SET?\n"); CK(strstr(txo, ",A_PROBE_X=10,B_PROBE_X=100,VDIV_REF=ADC") != 0); g_info.a_probe = 0; g_info.b_probe = 0;
     /* R24: #FREQ? is read-only; the unit of RAW is not established and is never presented as Hz; LIMIT in #STATUS */
