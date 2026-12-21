@@ -1,6 +1,7 @@
 /* R17 generator page (stock 0x80021584 key map). Local controls only; output disabled until the Operator enables it; no remote activation. */
 #include "app.h"
-void app_gen_reset(struct app *a) { gen_init(&a->gen, 0); a->gen_ui = 100; a->gen_unit = 1; a->gen_cursor = 2; a->gen_page = 0; a->gen_err = 0; }
+extern const uint8_t gen_rom_table[256] __attribute__((weak));   /* R18: provided only by a locally generated stock-derived file (tools/extract_gen_rom.py); absent -> type 6 unsupported */
+void app_gen_reset(struct app *a) { gen_init(&a->gen, gen_rom_table); a->gen_ui = 100; a->gen_unit = 1; a->gen_cursor = 2; a->gen_page = 0; a->gen_err = 0; }
 static uint32_t ui_to_f01(uint32_t v, uint8_t u) { return u == 0 ? (v + 5) / 10 : u == 1 ? v * 100u : v * 100000u; }
 static int gen_hw_ok(const struct app *a) { return a->phase == APP_RUN && a->ses.ops && a->ses.state == ACQ_READY; }
 static int apply(struct app *a, int reload)
@@ -29,7 +30,7 @@ int app_gen_key(struct app *a, uint32_t ev)
     case 3: a->gen_ui = 100; a->gen_unit = 1; c->duty = 500; r = apply(a, 1); a->gen_err = r; return 1;     /* stock key 3: defaults (1.00 kHz, 500) */
     case 0xB: case 4: {
         uint8_t ot = c->type, nt = (uint8_t)(ev == 0xB ? (ot + 1) % 8 : (ot + 7) % 8);
-        if (nt == 6) nt = (uint8_t)(ev == 0xB ? 7 : 5);                                  /* type 6 needs the stock ROM table, not available natively: skipped */
+        if (nt == 6 && !a->gen.rom) nt = (uint8_t)(ev == 0xB ? 7 : 5);                                  /* type 6 needs the locally extracted stock ROM table; skipped when absent */
         c->type = nt; r = apply(a, 1); if (r) c->type = ot; a->gen_err = r; return 1; }
     case 0xF:
         if (c->enable) r = gen_hw_ok(a) ? gen_disable(a->ses.ops, &a->ses.sh, &a->gen) : APP_ERR_GATED;

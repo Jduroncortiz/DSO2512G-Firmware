@@ -125,7 +125,7 @@ int app_view_draw(const struct app *a, const struct lcd_backend *b)
       if (a->gen_page) { o = cat(o, " PAGE CUR "); o = u32s(o, a->gen_cursor); } *o = 0;
       if (a->gen_page && (r = gfx_text(b, 4, 224, m, 1, a->gen.fault ? 0xF800 : a->gen.cfg.enable ? 0xFFE0 : 0x7BEF, 0x0000)) < 0) return r; }
     { o = m; o = cat(o, "B"); if (a->pw.valid) { o = u32s(o, a->pw.bar); o = cat(o, "/16"); if (a->pw.low) o = cat(o, "!"); } else o = cat(o, "--"); o = cat(o, " G:"); o = cat(o, a->gen.fault ? "FLT" : a->gen.cfg.enable ? "ON" : "OFF"); *o = 0;   /* R18: battery model + generator state; shutdown is not wired */
-      if ((r = lcd_fill_rect(b, 190, 233, 130, 9, 0x0000)) || (r = gfx_text(b, 190, 233, m, 1, a->pw.low || a->gen.fault ? 0xF800 : a->gen.cfg.enable ? 0xFFE0 : 0x7BEF, 0x0000)) < 0) return r; }
+      if ((r = lcd_fill_rect(b, 190, 233, 130, 7, 0x0000)) || (r = gfx_text(b, 190, 233, m, 1, a->pw.low || a->gen.fault ? 0xF800 : a->gen.cfg.enable ? 0xFFE0 : 0x7BEF, 0x0000)) < 0) return r; }
     if (a->phase == APP_NO_CONFIG) { o = m; o = cat(o, "NO ACQ CONFIG, REASON "); o = s32s(o, a->cfg_reason); *o = 0; if ((r = gfx_text(b, PX + 8, PY + 24, m, 1, 0xFD20, 0x0000)) < 0) return r; }
     return gfx_text(b, 4, 233, a->link_ok ? "FPGA LINK OK  NOT HW VALIDATED" : "FPGA LINK FAIL", 1, a->link_ok ? 0x07E0 : 0xF800, 0x0000) < 0 ? -1 : 0;
 }

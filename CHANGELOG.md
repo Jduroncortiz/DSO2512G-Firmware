@@ -1,5 +1,8 @@
 # Changelog (technical, user-visible)
 
+## V10-R18 (branch `v10-r18`, unreleased, private, experimental)
+* Probe attenuation (display-referred), battery/idle model (no shutdown wiring), generator type 6 via local extraction, boot dependency inventory. NOT physically validated. See `docs/V10_R18_REPORT.md`.
+
 ## V10-R17 (branch `v10-r17`, unreleased, private, experimental)
 * Native signal generator (local page, disabled by default, bit-exact table builder vs stock under Unicorn), read-only `#GEN?`, LCD status line. Probe, zoom and AUTO traced and documented, not integrated. NOT physically validated. See `docs/V10_R17_REPORT.md`.
 

@@ -1,0 +1,2 @@
+# V10-R18 collaboration handoff
+Likely common V9/V10: probe display multiplier (x1/x10/x100, display-only), battery bar/low mapping (if V9 uses the same LRADC), idle auto-off counter, generator table builder. Board-specific: LRADC address, PE6 latch, PE11. Not copied from third parties; no licences assigned. Open questions for V9 side: whether V9 has the 900 s auto-off and the same bar mapping; flash slot layout for saved images (`0x2F2000`/`0x2F3000`, 0x800-byte slots).
