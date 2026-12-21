@@ -58,6 +58,8 @@ venv/
 env/
 .vscode/
 .idea/
+.agent/
+.agents/
 *.code-workspace
 .DS_Store
 Thumbs.db

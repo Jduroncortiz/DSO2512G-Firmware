@@ -19,7 +19,7 @@
 | Acquisition ring arithmetic | `acq_plan.c` | R, H | Bit-exact with stock arithmetic incl. signed 64-bit divide; checked variants marked DEV. |
 | Runtime support | `aeabi_div.c` | R, H | Division helpers; no libgcc linked. |
 | Application | `targets/lcd_bringup/main.c` | R, compiles | Diagnostic status page + panel row display. No FPGA access, no PE6/power latch writes, no shutdown. |
-| Host tests | `tests/test_v10_host.c`, `test_r5_host.c` | H | run under ASan/UBSan (results in `DEVELOPER_PREVIEW_BUILD_REPORT.md`). |
+| Host tests | `tests/test_v10_host.c`, `test_r5_host.c` | H | run under ASan/UBSan (`BUILD_INSTRUCTIONS.md`, `verification/verify_package.sh`). |
 | Minimal V10 target | `arm_build/minimal_v10/` | compiles | Early minimal UART/boot probe; its README predates the R5 drivers. |
 | Boot on hardware, display output, UART output | — | **U** | Never run. |
 
