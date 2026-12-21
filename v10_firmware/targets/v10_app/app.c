@@ -152,7 +152,7 @@ static int fast_capture(struct app *a)
     struct fi_cfg c; const uint8_t *s = a->img; int r;
     a->fi_valid = 0;
     if ((r = acq_session_fast_begin(&a->ses))) return r;
-    c.ns = rdw(s + 0xF0); c.run = s[0] != 0; c.chb = s[2] == 1; c.trig_b = s[0x40] != 0; c.slope = s[0x42]; c.level = (int16_t)(uint16_t)(s[0x48] | s[0x49] << 8);
+    c.ns = rdw(s + 0xF0); c.run = s[0] != 0; c.chb = s[2] == 1; c.trig_b = s[0x40] != 0; c.slope = s[0x42]; c.level = (int16_t)(uint16_t)(s[0x48] | s[0x49] << 8); c.level_stop = (int16_t)(uint16_t)(s[0x136] | s[0x137] << 8);
     c.head = a->ses.cfg.ring_head; c.size = a->ses.cfg.ring_size; c.s38 = (int64_t)rd64i(s + 0x38); c.tb64 = (int64_t)rd64i(s + 0x18); c.rate = a->ses.scale_d0; c.clk = a->clk_w;
     r = fi_run(&c, &a->fst, &a->fw, fi_fetch_cb, a);
     if (r == FI_ERR_FETCH) return a->fi_err = r, a->ses.last_err;                          /* session already in FAULT (disarmed) */
@@ -189,7 +189,7 @@ static int build_zoom(struct app *a)
         a->zoom_src = 1;
     } else if (zi[0xEF] == 1) {
         struct fi_cfg c; struct fi_state fs = a->fst;
-        c.ns = rdw(zi + 0xF0); c.run = mode != 0; c.chb = zi[2] == 1; c.trig_b = zi[0x40] != 0; c.slope = zi[0x42]; c.level = (int16_t)(uint16_t)(zi[0x48] | zi[0x49] << 8);
+        c.ns = rdw(zi + 0xF0); c.run = mode != 0; c.chb = zi[2] == 1; c.trig_b = zi[0x40] != 0; c.slope = zi[0x42]; c.level = (int16_t)(uint16_t)(zi[0x48] | zi[0x49] << 8); c.level_stop = (int16_t)(uint16_t)(zi[0x136] | zi[0x137] << 8);
         c.head = a->ses.cfg.ring_head; c.size = zs.cfg.ring_size; c.s38 = (int64_t)rd64i(zi + 0x38); c.tb64 = (int64_t)rd64i(zi + 0x18); c.rate = zs.scale_d0; c.clk = a->clk_w;
         if ((r = acq_session_fast_begin(&a->ses))) return a->zoom_err = r;
         r = fi_run(&c, &fs, &a->zfw, fi_fetch_cb, a);

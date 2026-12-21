@@ -16,11 +16,12 @@
 enum { FI_OK = 0, FI_ERR_ARG = -90, FI_ERR_FETCH = -91, FI_ERR_SHORT = -92, FI_ERR_TABLE = -93, FI_ERR_STOP = -94 };
 struct fi_cfg {
     uint32_t ns;          /* s[0xF0] (ladder 200000,125000,100000,50000,40000,25000,20000,12500; other values use the stock fallback count 0x14B) */
-    uint8_t  run;         /* s[0] != 0 (STOP is refused: the stock STOP branch reads a second settings copy at 0x801B20B8, not mapped) */
+    uint8_t  run;         /* s[0] != 0. s[0]==0 (SINGLE completion / stop while armed): the probe hysteresis uses level_stop (= s[0x136], stock 0x801B20B8+0x36), R24 */
     uint8_t  chb;         /* s[2] == 1 */
     uint8_t  trig_b;      /* s[0x40] != 0 */
     uint8_t  slope;       /* s[0x42] */
-    int16_t  level;       /* s[0x48] */
+    int16_t  level;       /* s[0x48]: initial-side test of the probe (always) and, when running, the hysteresis centre */
+    int16_t  level_stop;  /* s[0x136]: hysteresis centre when s[0]==0 (latched at the RUN->STOP / SINGLE key) */
     int32_t  head, size;  /* s[0x44], s[0x10] */
     int64_t  s38;         /* s[0x38..0x3F] */
     int64_t  tb64;        /* s[0x18..0x1F] */

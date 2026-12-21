@@ -95,6 +95,26 @@ int main(void)
     CK(fresh(&a) == 0 && warm(&a, 4000) && a.sm[0].valid && a.sm[0].tb_off == 1);                                                  /* default mask 7: no top/base item */
     { uint32_t fr = a.frames; a.img[0x78] = 0x08; (void)app_ctl_adjust(&a, CTL_A_RANGE, 1); for (unsigned i = 0; i < 4000 && a.frames < fr + 1; i++) (void)app_step(&a); CK(a.frames >= fr + 1 && a.sm[0].valid && a.sm[0].tb_off == 0); }
     { uint32_t fr = a.frames; a.img[0x78] = a.img[0x79] = a.img[0x7A] = a.img[0x7B] = 0; (void)app_ctl_adjust(&a, CTL_CHMODE, 1); (void)app_ctl_adjust(&a, CTL_A_RANGE, 1); for (unsigned i = 0; i < 4000 && a.frames < fr + 1; i++) (void)app_step(&a); CK(a.frames >= fr + 1 && a.sm[1].valid == 0); }
+    /* ---- I) R24: fast-timebase SINGLE (capture completes with s[0]==0 -> stock probe STOP branch) and RUN/STOP lifecycle ---- */
+    CK(fresh(&a) == 0); for (unsigned i = 0; i < 40 && a.img[0xEF] != 1; i++) (void)app_ctl_adjust(&a, CTL_TIMEBASE, -1);
+    CK(a.img[0xEF] == 1 && a.img[0] == 1);
+    CK(warm(&a, 4000) && a.fi_valid == 1);
+    { uint32_t runs = a.fi_runs; uint8_t keep[16]; memcpy(keep, a.fw.outa, sizeof keep);
+      CK(app_ctl_adjust(&a, CTL_RUNSTOP, 1) == 0 && a.img[0] == 0);                                         /* STOP */
+      for (unsigned i = 0; i < 2000; i++) (void)app_step(&a);
+      CK(a.fi_valid == 1 && a.fi_runs <= runs + 1 && a.img[0] == 0);                                       /* at most the capture already in flight; nothing new is armed */
+      runs = a.fi_runs; memcpy(keep, a.fw.outa, sizeof keep);
+      for (unsigned i = 0; i < 2000; i++) (void)app_step(&a);
+      CK(a.fi_runs == runs && !memcmp(keep, a.fw.outa, sizeof keep) && a.fi_valid == 1 && a.wf_valid == 1);  /* retained interpolation buffers untouched while stopped */
+      CK(app_usb_init(&u, &a, now) == 0); app_usb_publish(&u, &a); app_usb_info(&u, &in); CK(in.interp == 1);
+      failbr = 1; for (unsigned i = 0; i < 2000; i++) (void)app_step(&a);                                   /* a transfer failure cannot occur: no capture is requested while stopped */
+      CK(a.phase == APP_RUN && a.fi_runs == runs && a.fi_valid == 1); failbr = 0;
+      CK(app_ctl_adjust(&a, CTL_SINGLE, 1) == 0); CK(a.img[0] == 2);
+      for (unsigned i = 0; i < 4000 && a.fi_runs == runs; i++) (void)app_step(&a);
+      CK(a.fi_runs == runs + 1 && a.img[0] == 0 && a.fi_valid == 1 && a.fi_err == 0);                       /* SINGLE completes through the probe STOP branch (s[0]==0) */
+      CK(app_ctl_adjust(&a, CTL_RUNSTOP, 1) == 0 && a.img[0] == 1);                                         /* RUN re-establishes acquisition */
+      for (unsigned i = 0; i < 4000 && a.fi_runs == runs + 1; i++) (void)app_step(&a);
+      CK(a.fi_runs >= runs + 2 && a.img[0] == 1); }
     printf("R23 fast-timebase app: %d checks, %d failures\n", checks, fails);
     return fails != 0;
 }

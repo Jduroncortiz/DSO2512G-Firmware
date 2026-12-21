@@ -36,11 +36,11 @@ def resample_case(i):
     o.write('R %d %d %d %d %d %d %d %s %s\n' % (ns, n, s0, s2, clk, rate, nout, data.hex(), res[0][:nout].hex()))
 def full_case(i):
     ns = rnd.choice(LADDER); u_ = 1000000 // ns; size = rnd.randrange(3000, 20000); head = rnd.randrange(size)
-    cfg = dict(ns=ns, chb=rnd.randrange(2), trig_b=rnd.randrange(2), slope=rnd.randrange(2), level=rnd.randrange(-20, 300), head=head, size=size,
+    cfg = dict(ns=ns, chb=rnd.randrange(2), trig_b=rnd.randrange(2), slope=rnd.randrange(2), level=rnd.randrange(-20, 300), lstop=rnd.randrange(-20, 300), s0=rnd.choice([1, 1, 0, 2]), head=head, size=size,
                s38=rnd.choice([0, rnd.randrange(-5000, 5000), rnd.randrange(1, 60000), -rnd.randrange(1, 60000)]), tb64=rnd.choice([10, 20, 50, 100, 1000]),
                clk=rnd.choice([250000000, 250000000, 100000000]), rate=rnd.choice([250000000, 125000000, 40000000, 0]), frame=rnd.randrange(10),
                seed=i, inc=rnd.choice([rnd.randrange(30, 600), rnd.randrange(30, 6000)]), ph=rnd.randrange(65536), amp=rnd.choice([rnd.randrange(60, 256), 200]))
-    u = mk(); u.mem_write(S, bytes(0x160)); setw(u, S, 1, 1); setw(u, S + 2, cfg['chb'], 1); setw(u, S + 0x10, size); setw(u, S + 0x18, cfg['tb64'], 8); setw(u, S + 0x38, cfg['s38'], 8)
+    u = mk(); u.mem_write(S, bytes(0x160)); setw(u, S, cfg['s0'], 1); setw(u, S + 0x136, cfg['lstop'], 2); setw(u, S + 2, cfg['chb'], 1); setw(u, S + 0x10, size); setw(u, S + 0x18, cfg['tb64'], 8); setw(u, S + 0x38, cfg['s38'], 8)
     setw(u, S + 0x40, cfg['trig_b'], 1); setw(u, S + 0x42, cfg['slope'], 1); setw(u, S + 0x44, head); setw(u, S + 0x48, cfg['level'], 2); setw(u, S + 0xD0, cfg['rate'], 8)
     setw(u, S + 0xEF, 1, 1); setw(u, S + 0xF0, ns); setw(u, CLK, cfg['clk']); setw(u, ST + 0xC, cfg['frame']); log = []
     def fetch(uc, a, sz, ud):
@@ -52,7 +52,7 @@ def full_case(i):
     u.hook_add(UC_HOOK_CODE, fetch, begin=0x8000F7DC, end=0x8000F7DC)
     call(u, 0x8001331C, [])
     A = bytes(u.mem_read(0x801EDB80, 680)); B = bytes(u.mem_read(0x801EF6D8, 680)); st = struct.unpack('<4I', bytes(u.mem_read(ST, 16)))
-    o.write('F %s %s %s %s %s\n' % (' '.join(str(cfg[k]) for k in ('ns', 'chb', 'trig_b', 'slope', 'level', 'head', 'size', 's38', 'tb64', 'clk', 'rate', 'frame', 'seed', 'inc', 'ph', 'amp')),
+    o.write('F %s %s %s %s %s\n' % (' '.join(str(cfg[k]) for k in ('ns', 'chb', 'trig_b', 'slope', 'level', 'lstop', 's0', 'head', 'size', 's38', 'tb64', 'clk', 'rate', 'frame', 'seed', 'inc', 'ph', 'amp')),
             ' '.join(map(str, st)), ';'.join('%d,%d,%d' % t for t in log), A.hex(), B.hex()))
 for i in range(300): resample_case(i)
 for i in range(1200): full_case(i)

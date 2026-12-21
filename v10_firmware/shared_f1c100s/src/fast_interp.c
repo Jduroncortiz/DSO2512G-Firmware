@@ -43,7 +43,8 @@ int fi_resample(const uint8_t *in, uint32_t n, uint32_t ns, int table, uint8_t *
 static int32_t sext16(uint32_t v) { return (int32_t)(int16_t)(uint16_t)v; }
 static int probe(const struct fi_cfg *c, struct fi_state *st, struct fi_work *w, fi_fetch_fn f, void *x)
 {
-    int32_t lo = sext16((uint32_t)c->level - 2u), hi = sext16((uint32_t)c->level + 2u), start; uint32_t u = st->u, cntp = 0x1Fu + 2u * u; int r;
+    const int32_t hc = c->run ? c->level : c->level_stop;
+    int32_t lo = sext16((uint32_t)hc - 2u), hi = sext16((uint32_t)hc + 2u), start; uint32_t u = st->u, cntp = 0x1Fu + 2u * u; int r;
     if (lo < 0xA) lo = 0xA;
     if (hi > 0xF0) hi = 0xF0;
     if (lo > hi) lo = hi;
@@ -68,7 +69,6 @@ int fi_run(const struct fi_cfg *c, struct fi_state *st, struct fi_work *w, fi_fe
 {
     uint32_t u, base, n, count; int r, tab; int64_t q, rem;
     if (!c || !st || !w || !f) return FI_ERR_ARG;
-    if (!c->run) return FI_ERR_STOP;
     w->nout[0] = w->nout[1] = 0; w->nraw = 0;
     if ((r = fi_geometry(c->ns, &u, &base))) return r;
     st->u = u;

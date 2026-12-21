@@ -41,14 +41,14 @@ int main(int argc, char **argv)
             CHK(r == 0 && no == nout && !memcmp(got, exp, (size_t)nout), "resample ns=%ld n=%ld s0=%ld s2=%ld clk=%ld rate=%ld r=%d nout %u/%ld", ns, n, s0, s2, clk, rate, r, no, nout);
             nr++;
         } else if (buf[0] == 'F') {
-            struct fi_cfg c; struct fi_state st; long v[16]; unsigned long stv[4]; int pos = 0; char *p = buf + 2; static uint8_t ea[680], eb[680];
-            for (int i = 0; i < 16; i++) v[i] = strtol(p, &p, 10);
+            struct fi_cfg c; struct fi_state st; long v[18]; unsigned long stv[4]; int pos = 0; char *p = buf + 2; static uint8_t ea[680], eb[680];
+            for (int i = 0; i < 18; i++) v[i] = strtol(p, &p, 10);
             for (int i = 0; i < 4; i++) stv[i] = strtoul(p, &p, 10);
             { char *q = strchr(p, ' ') + 1; char *e = strchr(q, ' '); char lg[200]; size_t L = (size_t)(e - q); memcpy(lg, q, L); lg[L] = 0; p = e + 1; (void)lg; }
             pos = (int)(p - buf); unhex(buf + pos, ea, 680); unhex(buf + pos + 1361, eb, 680);
             memset(&c, 0, sizeof c); memset(&st, 0, sizeof st);
-            c.ns = (uint32_t)v[0]; c.run = 1; c.chb = (uint8_t)v[1]; c.trig_b = (uint8_t)v[2]; c.slope = (uint8_t)v[3]; c.level = (int16_t)v[4]; c.head = (int32_t)v[5]; c.size = (int32_t)v[6];
-            c.s38 = v[7]; c.tb64 = v[8]; c.clk = (uint32_t)v[9]; c.rate = v[10]; st.frame = (uint32_t)v[11]; g_seed = (uint32_t)v[12]; g_inc = (uint32_t)v[13]; g_ph = (uint32_t)v[14]; g_amp = (uint32_t)v[15]; g_size = (uint32_t)v[6];
+            c.ns = (uint32_t)v[0]; c.run = v[6] != 0; c.chb = (uint8_t)v[1]; c.trig_b = (uint8_t)v[2]; c.slope = (uint8_t)v[3]; c.level = (int16_t)v[4]; c.level_stop = (int16_t)v[5]; c.head = (int32_t)v[7]; c.size = (int32_t)v[8];
+            c.s38 = v[9]; c.tb64 = v[10]; c.clk = (uint32_t)v[11]; c.rate = v[12]; st.frame = (uint32_t)v[13]; g_seed = (uint32_t)v[14]; g_inc = (uint32_t)v[15]; g_ph = (uint32_t)v[16]; g_amp = (uint32_t)v[17]; g_size = (uint32_t)v[8];
             nf = 0; memset(&W, 0xEE, sizeof W);
             int r = fi_run(&c, &st, &W, fetch, 0); nfc++;
             if (r == FI_ERR_SHORT) { refused++; continue; }          /* stock would read stale buffer bytes: native fails closed (documented) */
