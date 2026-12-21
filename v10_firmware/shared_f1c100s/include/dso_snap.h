@@ -20,6 +20,7 @@ struct dso_snap {
     uint32_t a_vdiv_uv, b_vdiv_uv, g14;
     int64_t  a_pos_uv, b_pos_uv, hpos_ps; uint64_t tb_ns;
     uint8_t  trig_code;
+    uint8_t  roll, partial;          /* R21: capture produced by the roll worker fetch; partial = roll window not yet full (timing unavailable) */
     struct dso_snap_meas m[2];
     uint8_t  stat_max[2], stat_min[2], row_lo[2][SNAP_COLS], row_hi[2][SNAP_COLS];       /* display records (same fields as the stock display record rec[4..5], rec[6+x], rec[0x132+x]) */
     uint8_t  a[SNAP_MAX], b[SNAP_MAX];

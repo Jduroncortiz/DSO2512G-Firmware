@@ -46,6 +46,7 @@ struct app {
     const struct fe_pd *pd; uint32_t (*now)(void);  /* board hooks (PD data port, 3 MHz down counter); NULL -> acquisition stays gated */
     uint8_t fe_ready, fe_inited; uint32_t fe_gaps; int fe_err;
     uint32_t last_ev, roll_steps;
+    struct acq_timer t_disp, t_work; uint32_t roll_frames;   /* R21: stock main-loop timers 0x8009E864 (50 ms display pass) and 0x8009E870 (200 ms worker, checked inside the display pass) for the roll cycle */
     uint8_t nvm_set_state, nvm_cal_state; int nvm_err;
     /* R13 waveform: per-channel display records built ONLY from a valid acquisition (envelope read-out or sample-buffer decimation); wf_valid==0 -> nothing to draw */
     struct wf_rec wfa, wfb; uint8_t wf_valid, wf_src /* 0 none, 1 envelope (0x80011B34), 2 buffers (0x80007DF8) */; int wf_err; uint32_t wf_frames; uint8_t env0[600], env1[600];   /* R13: persistent-data provenance (enum app_nvm_set / nvm_cal_state) */

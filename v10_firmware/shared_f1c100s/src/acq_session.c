@@ -51,7 +51,37 @@ int acq_session_capture(struct acq_session *s)
         rq.chb_enable = c->chb_enable == 1; rq.param = pl.param;
         if ((r = fpga_sample_read(s->ops, &s->sh.reg2, &rq))) return fail(s, r);
     }
-    s->rec.seq++; s->rec.trig_pos = tp; s->rec.count = pl.count; s->rec.param = pl.param; s->rec.chb = c->chb_enable == 1; s->rec.valid = 1;
+    s->rec.seq++; s->rec.roll = s->rec.partial = 0; s->rec.trig_pos = tp; s->rec.count = pl.count; s->rec.param = pl.param; s->rec.chb = c->chb_enable == 1; s->rec.valid = 1;
+    s->state = ACQ_READY;
+    return FPGA_OK;
+}
+int acq_roll_fetch_plan(const struct acq_cfg *c, int64_t d0, int32_t *start, struct acq_plan *pl)
+{
+    uint32_t n, x; int32_t st;
+    if (!c || !start || !pl || c->flag_ed == 0 || c->mode == 2 || c->win_first > c->win_last) return -1;
+    n = (uint32_t)((uint32_t)c->win_last - (uint32_t)c->win_first) + 1u;
+    if (acq_f32_mul_trunc_u32(n, c->mult_bits, &x) || acq_plan_make(n, x, d0, pl)) return -1;
+    st = acq_ring_start_checked(c->ring_head, c->ring_tail, c->ring_size, c->flag_ee == 0);   /* roll: clamp (0x8001788C) while the window is still filling, wrap once it is full (s[0xEE]!=0) */
+    if (st < 0) return -1;
+    *start = st; return 0;
+}
+int acq_session_roll_fetch(struct acq_session *s)
+{
+    struct acq_plan pl; int32_t start; int r;
+    if (!s || !s->ops) return FPGA_ERR_RANGE;
+    if (s->state == ACQ_NO_CONFIG) return ACQ_ERR_NOCFG;
+    if (s->state != ACQ_READY) return FPGA_ERR_STATE;
+    const struct acq_cfg *c = &s->cfg;
+    if (acq_roll_fetch_plan(c, s->scale_d0, &start, &pl)) return s->rec.valid = 0, ACQ_ERR_PLAN;
+    if (pl.count > s->cap[0] || (c->chb_enable == 1 && pl.count > s->cap[1]) || !s->buf[0] || (c->chb_enable == 1 && !s->buf[1])) return s->rec.valid = 0, ACQ_ERR_BUF;
+    s->state = ACQ_CAPTURING; s->rec.valid = 0;
+    for (unsigned ch = 0; ch < (c->chb_enable == 1 ? 2u : 1u); ch++) {
+        struct fpga_sample_req rq;
+        rq.dst = s->buf[ch]; rq.start = (uint32_t)start; rq.count = pl.count; rq.single = (uint8_t)(c->chb_enable == 1 && ch == 0);
+        rq.chb_enable = c->chb_enable == 1; rq.param = pl.param;
+        if ((r = fpga_sample_read(s->ops, &s->sh.reg2, &rq))) return fail(s, r);
+    }
+    s->rec.seq++; s->rec.count = pl.count; s->rec.param = pl.param; s->rec.chb = c->chb_enable == 1; s->rec.roll = 1; s->rec.partial = c->win_first != 0; s->rec.valid = 1;
     s->state = ACQ_READY;
     return FPGA_OK;
 }

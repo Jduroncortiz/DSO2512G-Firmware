@@ -69,7 +69,7 @@ static void stock_meas(struct app *a)
           meas_stock_volts_n(d, n, r->stat_max, r->stat_min, vd, pos, g, &m->v);
           meas_stock_topbase(d, n, m->v.raw_max, m->v.raw_min, r->stat_max, r->stat_min, vd, pos, g, &m->tb);
           { uint32_t win = (uint32_t)a->ses.cfg.win_last - (uint32_t)a->ses.cfg.win_first + 1u;
-            if (a->ses.cfg.win_last >= a->ses.cfg.win_first && win) { uint32_t g14 = 25000u * n / win; meas_stock_freq(d, n, m->v.raw_max, m->v.raw_min, r->stat_max, r->stat_min, a->img[1], a->img[0x14], rd64i(a->img + 0x18), g14, &m->fq); m->tim = 1; } } }
+            if (a->ses.cfg.win_last >= a->ses.cfg.win_first && win) { uint32_t g14 = 25000u * n / win; if (!a->ses.rec.partial) { meas_stock_freq(d, n, m->v.raw_max, m->v.raw_min, r->stat_max, r->stat_min, a->img[1], a->img[0x14], rd64i(a->img + 0x18), g14, &m->fq); m->tim = 1; } } } }
         m->valid = 1;
     }
     a->sm_epoch = a->set_epoch;
@@ -133,6 +133,28 @@ static int build_waveform(struct app *a, int envelope_only)
     a->wf_valid = 1; a->wf_frames++; a->wf_epoch = a->set_epoch;
     return FPGA_OK;
 }
+/* R21 roll display/worker pass. Stock main loop (0x80015848-0x80015A3C): while the roll state machine runs (s[0xEC]!=0, s[0xED]!=0) every expiry of the 50 ms timer 0x8009E864
+ * builds the display (0x800121F4 -> envelope read-out 0x80011B34 for s[0xEF]==0 && s[0xF4]==0) and, inside that same pass, the worker 0x8001747C runs when the 200 ms timer
+ * 0x8009E870 (auto-restarting 0x80001960) has expired and s[0x12D]==0: one fpga_sample_read per channel from the clamped ring start (no setup, no wait), then the measurement
+ * engines. Native: the same nesting. Every transfer must succeed before anything is published; a failure invalidates the capture and faults the application. */
+static int roll_service(struct app *a)
+{
+    int r; uint32_t t = a->now();
+    if (!a->t_disp.ticks) { acq_timer_set(&a->t_disp, t, 50000u); acq_timer_set(&a->t_work, t, 200000u); return FPGA_OK; }
+    if (!acq_timer_expired(&a->t_disp, t)) return FPGA_OK;
+    (void)build_waveform(a, 1); if (a->phase == APP_FAULT) return a->last_err;
+    if (!acq_timer_expired(&a->t_work, t) || a->img[0x12D] != 0) return FPGA_OK;
+    a->st.valid = 0;
+    if ((r = acq_session_roll_fetch(&a->ses))) {
+        a->last_err = r; a->faults++; a->wf_valid = 0;
+        if (a->ses.state == ACQ_FAULT) a->phase = APP_FAULT;
+        return r;
+    }
+    a->frames++; a->roll_frames++; stats(a);
+    if (a->wf_valid) stock_meas(a); else { a->sm[0].valid = a->sm[1].valid = 0; }
+    if (a->on_capture) a->on_capture(a->on_capture_ctx, a);
+    return FPGA_OK;
+}
 static int step_trig(struct app *a)
 {
     unsigned ev = 0; int r;
@@ -140,8 +162,9 @@ static int step_trig(struct app *a)
     if (!a->now) return APP_ERR_GATED;
     r = acq_trig_tick(&a->trig, a->img, &a->set, a->clk_w, a->ses.ops, &a->ses.sh, a->now(), &ev);
     if (r) { a->last_err = r; a->st.valid = 0; if (r != ACQ_TRIG_ERR_ROLL) { a->faults++; a->phase = APP_FAULT; } return r; }
-    a->last_ev = ev; a->ses.cfg.ring_head = a->set.cfg.ring_head; a->ses.cfg.mode = a->set.cfg.mode; a->ses.cfg.win_first = a->set.cfg.win_first; a->ses.cfg.win_last = a->set.cfg.win_last;
-    if (ev & ACQ_EV_ROLL) { a->roll_steps++; a->st.valid = 0; (void)build_waveform(a, 1); if (a->phase == APP_FAULT) return a->last_err; }   /* roll: window/position follow stock (verified); the sample read-out is the max/min envelope over s[0xE0]..s[0xE2] (inference I) */
+    a->last_ev = ev; a->ses.cfg.ring_head = a->set.cfg.ring_head; a->ses.cfg.mode = a->set.cfg.mode; a->ses.cfg.win_first = a->set.cfg.win_first; a->ses.cfg.win_last = a->set.cfg.win_last; a->ses.cfg.flag_ed = a->set.cfg.flag_ed; a->ses.cfg.flag_ee = a->set.cfg.flag_ee;
+    if (ev & ACQ_EV_ROLL) { a->roll_steps++; a->st.valid = 0; }                 /* roll step (stock state 3, 60 ms): window/position updated; samples of the previous step no longer match the window */
+    if (a->img[0xED] != 0 && a->img[0xEC] == 3 && a->img[0] != 2) { if ((r = roll_service(a))) return r; }
     if (ev & ACQ_EV_TRIGGERED) {                                                 /* completion reported by the FPGA: read samples, publish only if every transfer succeeded */
         a->wf_valid = 0; r = acq_session_capture(&a->ses);
         if (r) { a->last_err = r; a->faults++; a->st.valid = 0; a->wf_valid = 0; if (a->ses.state == ACQ_FAULT) a->phase = APP_FAULT; return r; }

@@ -246,7 +246,16 @@ static void t_proto(void)
     send("#MODE,CDC\n"); CK(!strcmp(txo, "#ERR,UNSUPPORTED\n"));
     send("#RMEM,0,4\n"); CK(!strcmp(txo, "#ERR\n")); send("#WFPGAREG,1,2\n"); CK(!strcmp(txo, "#ERR\n")); send("#WFLASH,0\n"); CK(!strcmp(txo, "#ERR\n")); send("#RFLASH,0\n"); CK(!strcmp(txo, "#ERR\n"));
     /* roll / fault gating: no data is exported */
-    g_info.roll = 1; send("#WAV3,1\n"); CK(!strcmp(txo, "#ERR,UNAVAILABLE,ROLL\n")); send("#MEAS\n"); CK(!strcmp(txo, "#ERR,UNAVAILABLE,ROLL\n")); g_info.roll = 0;
+    g_info.roll = 1; send("#WAV3,1\n"); CK(!strcmp(txo, "#ERR,UNAVAILABLE,ROLL\n")); send("#MEAS\n"); CK(!strcmp(txo, "#ERR,UNAVAILABLE,ROLL\n"));
+    send("#WAV2,1\n"); CK(!strcmp(txo, "#ERR,UNAVAILABLE,ROLL\n")); g_info.roll = 0;
+    /* R21: roll captures: display + stock-engine measurements exported with ROLL/PARTIAL markers, raw samples never */
+    sc.slot[sc.latest].roll = 1; sc.slot[sc.latest].partial = 0; g_info.roll = 1;
+    send("#WAV3,1\n"); CK(!strcmp(txo, "#ERR,UNAVAILABLE,ROLL\n"));
+    send("#WAV2,1\n"); CK(!strncmp(txo, "#OK,", 4) && txn == 3047);
+    send("#MEAS,A\n"); CK(strstr(txo, "#OK,MEAS,A,") && strstr(txo, ",STATE=LIVE,ROLL=1,PARTIAL=0,") && strstr(txo, "TIMING=NOMINAL"));
+    sc.slot[sc.latest].partial = 1; sc.slot[sc.latest].m[0].tim = 0; send("#MEAS,A\n"); CK(strstr(txo, "ROLL=1,PARTIAL=1,") && strstr(txo, "TIMING=NA"));
+    g_info.roll = 0; send("#MEAS,A\n"); CK(strstr(txo, "STATE=RETAINED,ROLL=1,")); send("#WAV3,1\n"); CK(!strcmp(txo, "#ERR,UNAVAILABLE,ROLLRAW\n"));            /* roll left: the roll capture stays exportable but is never LIVE */
+    sc.slot[sc.latest].roll = 0; sc.slot[sc.latest].partial = 0;
     g_info.phase = 3; send("#WAV3,1\n"); CK(!strcmp(txo, "#ERR,UNAVAILABLE,FAULT\n")); g_info.phase = 2;
     /* retained vs live */
     g_info.set_epoch = 5; send("#WAV3,1\n"); CK(strstr(txo, "LIVE=0,") && strstr(txo, "STATE=RETAINED")); g_info.set_epoch = 0;
@@ -276,7 +285,7 @@ static void t_proto(void)
     /* a new capture published while a reply streams goes to the other slot; the streamed reply is not altered */
     { unsigned calls = 0; uint32_t lid; tx_limit = 64; rxn = rxp = 0; strcpy(rxq, "#WAV3,1\n"); rxn = (unsigned)strlen(rxq); txn = 0; dso_proto_service(&pr); CK(sc.streaming >= 0); lid = sc.slot[sc.streaming].id;
       fill_snap(5, 1, 400); CK(sc.slot[sc.streaming].id == lid); fill_snap(6, 1, 300); 
-      while (pr.kind != 0 && calls < 20000) { dso_proto_service(&pr); calls++; } CK(strstr(txo, "CNT=900") != 0); CK(txn == strlen(txo)); { const char *dd = strstr(txo, ",DATA="); CK(dd && (unsigned)(txo + txn - (dd + 6)) == 1801); } tx_limit = 0xFFFFFFFFu; }
+      while (pr.kind != 0 && calls < 20000) { dso_proto_service(&pr); calls++; } CK(strstr(txo, "CNT=900") != 0); txo[txn] = 0; CK(txn == strlen(txo)); { const char *dd = strstr(txo, ",DATA="); CK(dd && (unsigned)(txo + txn - (dd + 6)) == 1801); } tx_limit = 0xFFFFFFFFu; }
     /* link epoch change mid-reply: reply dropped, snapshot released, protocol state clean */
     { tx_limit = 64; rxn = rxp = 0; strcpy(rxq, "#WAV3,1\n"); rxn = (unsigned)strlen(rxq); txn = 0; dso_proto_service(&pr); CK(pr.kind != 0 && sc.streaming >= 0); ep_n++; tx_limit = 0xFFFFFFFFu; dso_proto_service(&pr); CK(pr.kind == 0 && sc.streaming < 0 && pr.n_abort >= 1); send("#VER\n"); CK(!strncmp(txo, "#OK,V10", 7)); }
     { tx_limit = 64; rxn = rxp = 0; strcpy(rxq, "#WAV3,1\n"); rxn = (unsigned)strlen(rxq); txn = 0; dso_proto_service(&pr); link_up = 0; tx_limit = 0xFFFFFFFFu; dso_proto_service(&pr); CK(pr.kind == 0 && sc.streaming < 0); link_up = 1; }

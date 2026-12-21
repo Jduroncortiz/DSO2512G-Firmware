@@ -28,7 +28,7 @@ static void reset_state(struct dso_proto *p)
 static int busy(const struct dso_proto *p) { return p->kind != K_NONE; }
 static void text_done(struct dso_proto *p, struct w *o) { if (o->ovf) { p->buf[0] = 0; const char *e = "#ERR,INTERNAL\n"; uint32_t i = 0; while (e[i]) { p->buf[i] = e[i]; i++; } p->blen = i; } else p->blen = (uint32_t)(o->p - p->buf); p->boff = 0; p->kind = K_TEXT; }
 static void reply(struct dso_proto *p, const char *s) { struct w o = { p->buf, p->buf + DSO_BUF, 0 }; ws(&o, s); text_done(p, &o); }
-static const char *state_name(const struct dso_info *in, const struct dso_snap *s, uint32_t latest_id) { return (in->run && in->set_epoch == s->set_epoch && s->id == latest_id && in->phase == 2 && !in->roll) ? "LIVE" : "RETAINED"; }
+static const char *state_name(const struct dso_info *in, const struct dso_snap *s, uint32_t latest_id) { return (in->run && in->set_epoch == s->set_epoch && s->id == latest_id && in->phase == 2 && (in->roll != 0) == (s->roll != 0)) ? "LIVE" : "RETAINED"; }
 static uint8_t byte_at(const struct dso_snap *s, uint8_t src, uint32_t i, const struct dso_info *hi)
 {
     switch (src) {
@@ -67,6 +67,7 @@ static void cmd_wave3(struct dso_proto *p, const char *a1, const char *a2)
     if (in.phase == 3) { reply(p, "#ERR,UNAVAILABLE,FAULT\n"); return; }
     if (in.roll) { reply(p, "#ERR,UNAVAILABLE,ROLL\n"); return; }
     if (!(s = dso_snap_acquire(p->snaps))) { reply(p, "#ERR,UNAVAILABLE,NODATA\n"); return; }
+    if (s->roll) { dso_snap_release(p->snaps); reply(p, "#ERR,UNAVAILABLE,ROLLRAW\n"); return; }   /* R21: roll samples are not exported raw (ring-to-window alignment not validated) */
     if (s->count < 1u || s->count > SNAP_MAX) { dso_snap_release(p->snaps); reply(p, "#ERR,UNAVAILABLE,COUNT\n"); return; }
     p->exp_seq++;
     { const char *st = state_name(&in, s, p->snaps->next_id - 1u); int live = (st[0] == 'L');
@@ -93,8 +94,8 @@ static void cmd_wave2(struct dso_proto *p, const char *a1, const char *a2)
     if (v != 1u) { reply(p, "#ERR,UNSUPPORTED\n"); return; }
     p->ops->info(p->ops->ctx, &in);
     if (in.phase == 3) { reply(p, "#ERR,UNAVAILABLE,FAULT\n"); return; }
-    if (in.roll) { reply(p, "#ERR,UNAVAILABLE,ROLL\n"); return; }
     if (!(s = dso_snap_acquire(p->snaps))) { reply(p, "#ERR,UNAVAILABLE,NODATA\n"); return; }
+    if (in.roll && !s->roll) { dso_snap_release(p->snaps); reply(p, "#ERR,UNAVAILABLE,ROLL\n"); return; }   /* R21: while rolling only a roll capture may be exported (never a pre-roll one) */
     if (!s->disp_ok) { dso_snap_release(p->snaps); reply(p, "#ERR,UNAVAILABLE,NODISPLAY\n"); return; }
     ws(&o, "#OK,");
     p->n_grp = 0; p->grp_src[0] = S_W2HDR; p->grp_len[0] = 320; p->grp_src[1] = S_W2A; p->grp_len[1] = 2u * SNAP_COLS; p->n_grp = 2;
@@ -107,11 +108,11 @@ static void cmd_meas(struct dso_proto *p, const char *a1)
     if (a1) { if (eq(a1, "A")) ch = 0; else if (eq(a1, "B")) ch = 1; else { reply(p, "#ERR\n"); return; } }
     p->ops->info(p->ops->ctx, &in);
     if (in.phase == 3) { reply(p, "#ERR,UNAVAILABLE,FAULT\n"); return; }
-    if (in.roll) { reply(p, "#ERR,UNAVAILABLE,ROLL\n"); return; }
     if (!(s = dso_snap_acquire(p->snaps))) { reply(p, "#ERR,UNAVAILABLE,NODATA\n"); return; }
+    if (in.roll && !s->roll) { dso_snap_release(p->snaps); reply(p, "#ERR,UNAVAILABLE,ROLL\n"); return; }
     if (!(s->mask & (1u << ch))) { dso_snap_release(p->snaps); reply(p, "#ERR,UNAVAILABLE,NOCH\n"); return; }
     m = &s->m[ch];
-    ws(&o, "#OK,MEAS,"); wc(&o, ch ? 'B' : 'A'); wk(&o, ",CAP=", s->acq_seq); ws(&o, ",STATE="); ws(&o, state_name(&in, s, p->snaps->next_id - 1u));
+    ws(&o, "#OK,MEAS,"); wc(&o, ch ? 'B' : 'A'); wk(&o, ",CAP=", s->acq_seq); ws(&o, ",STATE="); ws(&o, state_name(&in, s, p->snaps->next_id - 1u)); wk(&o, ",ROLL=", s->roll ? 1u : 0u); wk(&o, ",PARTIAL=", s->partial ? 1u : 0u);
     ws(&o, ",SRC=STOCKENGINE,UNIT=UV,SCALE=NOMINAL"); ws(&o, s->cal_state == 1 ? ",CAL=REC-UNVERIFIED" : ",CAL=STOCKDEFAULT"); wk(&o, ",VALID=", m->valid ? 1u : 0u);
     if (m->valid) {
         wki(&o, ",PP=", m->v.pp); wki(&o, ",MAX=", m->v.max); wki(&o, ",MIN=", m->v.min); wki(&o, ",AVG=", m->v.avg); wki(&o, ",RMS=", m->v.rms); wki(&o, ",TOP=", m->tb.top); wki(&o, ",BASE=", m->tb.base);
@@ -159,7 +160,7 @@ static void handle(struct dso_proto *p, char *l)
     if (*c == ',') { *c = 0; a1 = c + 1; for (c = a1; *c && *c != ','; c++) { } if (*c == ',') { *c = 0; a2 = c + 1; } }
     p->n_cmd++;
     if (eq(l, "#VER") && !a1) { reply(p, "#OK,V10-NATIVE R16 PROTO=2 EXPERIMENTAL\n"); return; }          /* distinct from the modified-stock string "V2.0.5-III G3-USB-0.2 EXPERIMENTAL" */
-    if (eq(l, "#CAPS") && !a1) { reply(p, "#OK,CAPS,PROTO=2,FW=V10-NATIVE-R16,CMDS=VER|CAPS|STATUS|SET?|MEAS|WAV2|WAV3|FREEZE|UNFREEZE|KEY|RUN|STOP|SINGLE|TB|CHSEL|CHMODE|RANGE|POS|CPL|TRIG|HPOS,WAV3=1,WAV2=1,ENC=U8OFF128,MAXCNT=3000,UNSUPPORTED=MODE|MEM|FLASH|FPGA|CAL|RAWROLL\n"); return; }
+    if (eq(l, "#CAPS") && !a1) { reply(p, "#OK,CAPS,PROTO=2,FW=V10-NATIVE-R16,CMDS=VER|CAPS|STATUS|SET?|MEAS|WAV2|WAV3|FREEZE|UNFREEZE|KEY|RUN|STOP|SINGLE|TB|CHSEL|CHMODE|RANGE|POS|CPL|TRIG|HPOS,WAV3=1,WAV2=1,ROLL=WAV2|MEAS,ROLLRAW=0,ENC=U8OFF128,MAXCNT=3000,UNSUPPORTED=MODE|MEM|FLASH|FPGA|CAL|RAWROLL\n"); return; }
     if (eq(l, "#STATUS") && !a1) { cmd_status(p); return; }
     if (eq(l, "#GEN?") && !a1) { cmd_gen(p); return; }
     if (eq(l, "#GEN")) { reply(p, "#ERR,DENIED\n"); return; }                /* no remote generator control in R17 */

@@ -91,6 +91,14 @@ hosttest-r13wf:
 	@mkdir -p $(OUT)
 	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include tests/test_r13_wf_host.c $(SH)/src/wf.c $(SH)/src/acq_ctrl.c -o $(OUT)/test_r13_wf_host && $(OUT)/test_r13_wf_host
 
+hosttest-r21-roll:
+	@mkdir -p $(OUT)
+	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include tests/test_r21_roll_host.c $(SH)/src/acq_session.c $(SH)/src/acq_plan.c $(SH)/src/fpga_sample.c $(SH)/src/acq_ctrl.c $(SH)/src/aeabi_div.c -o $(OUT)/test_r21_roll_host && $(OUT)/test_r21_roll_host
+
+hosttest-r21-app:
+	@mkdir -p $(OUT)
+	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -DF1C_HOST_TEST -I$(SH)/include -I$(BD) -Itargets/v10_app tests/test_r21_app_host.c targets/v10_app/app.c targets/v10_app/app_gen.c $(SH)/src/gen.c $(SH)/src/power.c targets/v10_app/app_usb.c $(SH)/src/dso_snap.c $(SH)/src/dso_proto.c $(SH)/src/usb_dev.c $(SH)/src/usb_musb.c $(SH)/src/usb_cdc.c $(SH)/src/acq_session.c $(SH)/src/acq_plan.c $(SH)/src/fpga_sample.c $(SH)/src/meas_acc.c $(SH)/src/meas_stock.c $(SH)/src/acq_settings.c $(SH)/src/acq_derive.c $(SH)/src/acq_timebase.c $(SH)/src/acq_trig.c $(SH)/src/frontend.c $(SH)/src/keypad.c $(SH)/src/ctl_keys.c $(SH)/src/meas_time.c $(SH)/src/nvm_cal.c $(SH)/src/wf.c $(SH)/src/acq_ctrl.c $(SH)/src/aeabi_div.c -o $(OUT)/test_r21_app_host && $(OUT)/test_r21_app_host
+
 hosttest-r13app:
 	@mkdir -p $(OUT)
 	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include -I$(BD) -Itargets/v10_app tests/test_r13_app_host.c targets/v10_app/app.c targets/v10_app/app_gen.c $(SH)/src/gen.c $(SH)/src/power.c targets/v10_app/app_view.c $(SH)/src/gfx.c $(SH)/src/lcd_ctrl.c $(LCD_INIT_SEQ) $(SH)/src/acq_session.c $(SH)/src/acq_plan.c $(SH)/src/fpga_sample.c $(SH)/src/meas_acc.c $(SH)/src/meas_stock.c $(SH)/src/acq_settings.c $(SH)/src/acq_derive.c $(SH)/src/acq_timebase.c $(SH)/src/acq_trig.c $(SH)/src/frontend.c $(SH)/src/keypad.c $(SH)/src/ctl_keys.c $(SH)/src/meas_time.c $(SH)/src/nvm_cal.c $(SH)/src/wf.c $(SH)/src/acq_ctrl.c $(SH)/src/aeabi_div.c -o $(OUT)/test_r13_app_host && $(OUT)/test_r13_app_host

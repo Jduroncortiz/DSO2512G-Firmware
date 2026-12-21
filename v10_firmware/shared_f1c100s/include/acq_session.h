@@ -16,6 +16,8 @@ struct acq_capture {
     uint32_t param;      /* acq_plan.param used for reg 0x16 */
     uint8_t  chb;        /* 1 if channel B was read */
     uint8_t  valid;
+    uint8_t  roll;       /* R21: 1 = produced by the roll-step worker fetch (no setup/wait/trigger-position, stock 0x8001747C roll path) */
+    uint8_t  partial;    /* R21: roll window not yet full (s[0xE0] != 0): fewer than 300 display columns are covered */
 };
 struct acq_session {
     const struct fpga_ops *ops;
@@ -31,6 +33,11 @@ struct acq_session {
 void acq_session_init(struct acq_session *s, const struct fpga_ops *o, uint8_t *bufA, uint32_t capA, uint8_t *bufB, uint32_t capB);
 int  acq_session_set_cfg(struct acq_session *s, const struct acq_cfg *c, int64_t scale_d0);   /* validates the float path; state READY */
 int  acq_session_capture(struct acq_session *s);                       /* one full cycle; on error: disarm, state FAULT, rec.valid=0 */
+/* R21: stock roll-step worker fetch (0x8001747C with s[0xED]!=0, s[0xEE]==0 or the filled roll window): ring start = clamp(head-tail) in roll, count/param from the stock plan,
+ * ONE fpga_sample_read per channel and nothing else (no setup_capture, no status wait, no trigger position - the stock worker issues none; the envelope read-out of the same
+ * display pass has already configured the read address). Output replaces the session buffers only when every transfer succeeded. Gate: cfg.flag_ed != 0 and cfg.mode != 2 and win_first <= win_last. */
+int  acq_roll_fetch_plan(const struct acq_cfg *c, int64_t scale_d0, int32_t *start, struct acq_plan *pl);   /* pure: -1 on invalid geometry */
+int  acq_session_roll_fetch(struct acq_session *s);
 int  acq_session_clear_fault(struct acq_session *s);                   /* FAULT -> READY (config retained) */
 const uint8_t *acq_session_samples(const struct acq_session *s, unsigned ch, uint32_t *n);   /* NULL unless rec.valid */
 int  acq_read_maxmin(struct acq_session *s, uint8_t *pass0, uint8_t *pass1);   /* 0x80011B34 raw readout: 2 passes of 2*n bytes (n<=500) */
