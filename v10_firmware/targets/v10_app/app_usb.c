@@ -18,7 +18,7 @@ void app_usb_publish(void *ctx, struct app *a)
     s->trig_src = im[0x40]; s->trig_sweep = im[0x41]; s->trig_slope = im[0x42]; s->trig_lvl = im[0x43]; s->sel = im[0x12E]; s->cal_state = a->nvm_cal_state == NVM_CAL_RECORD_UNVERIFIED ? 1u : 0u;
     s->a_vdiv_uv = g32(im, 0x4C); s->b_vdiv_uv = g32(im, 0x90); s->tb_ns = g64(im, 0x18); s->hpos_ps = (int64_t)g64(im, 0x20);
     s->a_pos_uv = (int64_t)g64(im, im[0] ? 0x58 : 0x80); s->b_pos_uv = (int64_t)g64(im, im[0] ? 0x98 : 0xC0);   /* run / stopped position words as in stock_meas */
-    s->roll = a->ses.rec.roll; s->partial = a->ses.rec.partial; s->interp = (uint8_t)fast;
+    s->probe[0] = im[0x75]; s->probe[1] = im[0xB5]; s->roll = a->ses.rec.roll; s->partial = a->ses.rec.partial; s->interp = (uint8_t)fast;
     s->g14 = 0; s->timing = 0;
     if (fast) { s->g14 = 25000u; s->timing = 1; } else
     { uint32_t win = (uint32_t)a->ses.cfg.win_last - (uint32_t)a->ses.cfg.win_first + 1u; if (a->ses.cfg.win_last >= a->ses.cfg.win_first && win) { s->g14 = 25000u * n / win; s->timing = s->partial ? 0u : 1u; } }   /* nominal: window geometry is an inference (R15) */

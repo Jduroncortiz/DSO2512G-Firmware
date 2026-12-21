@@ -117,7 +117,7 @@ static void cmd_meas(struct dso_proto *p, const char *a1)
     if (!(s->mask & (1u << ch))) { dso_snap_release(p->snaps); reply(p, "#ERR,UNAVAILABLE,NOCH\n"); return; }
     m = &s->m[ch];
     ws(&o, "#OK,MEAS,"); wc(&o, ch ? 'B' : 'A'); wk(&o, ",CAP=", s->acq_seq); ws(&o, ",STATE="); ws(&o, state_name(&in, s, p->snaps->next_id - 1u)); wk(&o, ",ROLL=", s->roll ? 1u : 0u); wk(&o, ",PARTIAL=", s->partial ? 1u : 0u);
-    ws(&o, ",SRC=STOCKENGINE,UNIT=UV,SCALE=NOMINAL"); if (s->interp) ws(&o, ",BASIS=RESAMPLED"); ws(&o, s->cal_state == 1 ? ",CAL=REC-UNVERIFIED" : ",CAL=STOCKDEFAULT"); wk(&o, ",VALID=", m->valid ? 1u : 0u);
+    ws(&o, ",SRC=STOCKENGINE,UNIT=UV,SCALE=NOMINAL,REF=ADC"); wk(&o, ",PROBE_X=", s->probe[ch] == 1 ? 10u : s->probe[ch] == 2 ? 100u : 1u);       /* R24: values are ADC-input-referred; probe-tip value = value x PROBE_X (not pre-applied) */ if (s->interp) ws(&o, ",BASIS=RESAMPLED"); ws(&o, s->cal_state == 1 ? ",CAL=REC-UNVERIFIED" : ",CAL=STOCKDEFAULT"); wk(&o, ",VALID=", m->valid ? 1u : 0u);
     if (m->valid) {
         wki(&o, ",PP=", m->v.pp); wki(&o, ",MAX=", m->v.max); wki(&o, ",MIN=", m->v.min); wki(&o, ",AVG=", m->v.avg); wki(&o, ",RMS=", m->v.rms); if (m->tb_off) ws(&o, ",TOP=NA,BASE=NA"); else { wki(&o, ",TOP=", m->tb.top); wki(&o, ",BASE=", m->tb.base); }   /* R23: item mask gates the top/base engine */
         if (m->tim) { ws(&o, ",TIMING=NOMINAL"); wki(&o, ",FREQ_UHZ=", m->fq.freq); wki(&o, ",PER_PS=", m->fq.period); wki(&o, ",THI_PS=", m->fq.t_hi); wki(&o, ",TLO_PS=", m->fq.t_lo); wk(&o, ",DUTY_PM=", m->fq.duty_hi); wk(&o, ",PAIRS=", m->fq.pairs); }
@@ -134,7 +134,7 @@ static void cmd_set(struct dso_proto *p)
     wk(&o, ",A_VIDX=", in.a_vidx); wk(&o, ",A_VDIV_UV=", in.a_vdiv_uv); wki(&o, ",A_POS=", in.a_pos); wk(&o, ",A_CPL=", in.a_cpl);
     wk(&o, ",B_VIDX=", in.b_vidx); wk(&o, ",B_VDIV_UV=", in.b_vdiv_uv); wki(&o, ",B_POS=", in.b_pos); wk(&o, ",B_CPL=", in.b_cpl);
     wk(&o, ",TRIG_SRC=", in.trig_src); wk(&o, ",TRIG_SWEEP=", in.trig_sweep); wk(&o, ",TRIG_SLOPE=", in.trig_slope); wk(&o, ",TRIG_LVL=", in.trig_lvl); wki(&o, ",HPOS_PS=", in.hpos_ps);
-    wk(&o, ",A_PROBE=", in.a_probe); wk(&o, ",B_PROBE=", in.b_probe);   /* 0/1/2 = 1X/10X/100X; A_VDIV_UV and all samples stay ADC-referred (not probe-tip), multiply by the ratio for tip values */
+    wk(&o, ",A_PROBE=", in.a_probe); wk(&o, ",B_PROBE=", in.b_probe); wk(&o, ",A_PROBE_X=", in.a_probe == 1 ? 10u : in.a_probe == 2 ? 100u : 1u); wk(&o, ",B_PROBE_X=", in.b_probe == 1 ? 10u : in.b_probe == 2 ? 100u : 1u); ws(&o, ",VDIV_REF=ADC");   /* 0/1/2 = 1X/10X/100X; A_VDIV_UV and all samples stay ADC-referred (not probe-tip), multiply by the ratio for tip values */
     ws(&o, "\n"); text_done(p, &o);
 }
 static void cmd_status(struct dso_proto *p)

@@ -259,6 +259,8 @@ static void t_proto(void)
     /* R23: resampled (fast-timebase) captures: display columns and stock-engine measurements are exported with explicit provenance, raw samples never */
     sc.slot[sc.latest].interp = 1; g_info.interp = 1;
     send("#WAV3,1\n"); CK(!strcmp(txo, "#ERR,UNAVAILABLE,INTERPRAW\n"));
+    /* R24: probe metadata: voltage fields are ADC-referred, the ratio is reported (never pre-applied) */
+    g_info.a_probe = 1; g_info.b_probe = 2; send("#SET?\n"); CK(strstr(txo, ",A_PROBE_X=10,B_PROBE_X=100,VDIV_REF=ADC") != 0); g_info.a_probe = 0; g_info.b_probe = 0;
     /* R24: #FREQ? is read-only; the unit of RAW is not established and is never presented as Hz; LIMIT in #STATUS */
     g_info.fq_state = 1; g_info.fq_cnt = 5; g_info.fq_gate = 7; g_info.fq_polls = 2; g_info.fq_raw = 123456789ull; send("#FREQ?\n");
     CK(!strncmp(txo, "#OK,FREQ,READONLY=1,SRC=FPGA-REG18-19,STATE=VALID,COUNTER=5,TIMECNT=7,POLLS=2,RAW=123456789,UNIT=UNKNOWN,VALIDATED=0", 108));
