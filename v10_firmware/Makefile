@@ -141,3 +141,14 @@ hosttest-r16:
 	@mkdir -p $(OUT)
 	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -Wno-misleading-indentation -DF1C_HOST_TEST -I$(SH)/include tests/test_r16_host.c $(SH)/src/usb_dev.c $(SH)/src/usb_musb.c $(SH)/src/usb_cdc.c $(SH)/src/dso_snap.c $(SH)/src/dso_proto.c -o $(OUT)/test_r16_host && $(OUT)/test_r16_host
 	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -DF1C_HOST_TEST -I$(SH)/include -I$(BD) -Itargets/v10_app tests/test_r16_app_host.c targets/v10_app/app.c targets/v10_app/app_gen.c $(SH)/src/gen.c $(SH)/src/power.c targets/v10_app/app_usb.c $(SH)/src/dso_snap.c $(SH)/src/dso_proto.c $(SH)/src/usb_dev.c $(SH)/src/usb_musb.c $(SH)/src/usb_cdc.c $(SH)/src/acq_session.c $(SH)/src/acq_plan.c $(SH)/src/fpga_sample.c $(SH)/src/meas_acc.c $(SH)/src/meas_stock.c $(SH)/src/acq_settings.c $(SH)/src/acq_derive.c $(SH)/src/acq_timebase.c $(SH)/src/acq_trig.c $(SH)/src/auto_setup.c $(SH)/src/zoom_auto.c $(SH)/src/frontend.c $(SH)/src/keypad.c $(SH)/src/ctl_keys.c $(SH)/src/meas_time.c $(SH)/src/nvm_cal.c $(SH)/src/wf.c $(SH)/src/acq_ctrl.c $(SH)/src/aeabi_div.c -o $(OUT)/test_r16_app_host && $(OUT)/test_r16_app_host
+
+# ---- R23 fast-timebase interpolation equivalence (needs STOCK_BODY + python3 unicorn; vectors are generated locally and never committed) ----
+INTERP_TAB ?= stock_derived/generated/interp_tab_b.c
+ifneq ($(STOCK_BODY),)
+$(INTERP_TAB): $(STOCK_BODY) tools/extract_interp_tab.py
+	python3 -I tools/extract_interp_tab.py $(STOCK_BODY) $@
+endif
+hosttest-r23-interp: $(INTERP_TAB)
+	@mkdir -p $(OUT)
+	python3 tests/emu_diff_r23_interp.py $(STOCK_BODY) $(OUT)/r23_interp_vec.txt
+	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include tests/test_r23_interp_host.c $(SH)/src/fast_interp.c $(INTERP_TAB) -o $(OUT)/test_r23_interp_host && $(OUT)/test_r23_interp_host $(OUT)/r23_interp_vec.txt
