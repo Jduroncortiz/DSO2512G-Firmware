@@ -176,7 +176,7 @@ int app_view_draw(const struct app *a, const struct lcd_backend *b)
         if ((r = gfx_text(b, 4, PY + PH + 41, m, 1, 0x07E0, 0x0000)) < 0) return r;
     }
     { static const char *const gn[8] = { "SINE", "SQUARE", "TRIANGLE", "SAW", "HALFSINE", "ABSSINE", "ROM(UNSUP)", "NOISE" };            /* R17 generator status line (local only; NOT electrically validated) */
-      o = m; o = cat(o, "GEN "); o = cat(o, a->gen.fault ? "FAULT " : a->gen.cfg.enable ? "ON " : "OFF "); o = cat(o, gn[a->gen.cfg.type & 7u]); o = cat(o, " "); o = u32s(o, a->gen.cfg.freq01 / 10u); *o++ = '.'; o = u32s(o, a->gen.cfg.freq01 % 10u); o = cat(o, "HZ D"); o = u32s(o, a->gen.cfg.duty);
+      o = m; o = cat(o, "GEN "); o = cat(o, a->gen.fault ? "FAULT " : a->gen.cfg.enable ? "ON " : "OFF "); if (a->gen.out_state == GEN_OUT_UNKNOWN) o = cat(o, "OUT? "); else if (a->gen.out_state == GEN_OUT_UNCONFIRMED) o = cat(o, "(UNCONF) "); o = cat(o, gn[a->gen.cfg.type & 7u]); o = cat(o, " "); o = u32s(o, a->gen.cfg.freq01 / 10u); *o++ = '.'; o = u32s(o, a->gen.cfg.freq01 % 10u); o = cat(o, "HZ D"); o = u32s(o, a->gen.cfg.duty);
       if (a->gen_page) { o = cat(o, " PAGE CUR "); o = u32s(o, a->gen_cursor); } *o = 0;
       if (a->gen_page && (r = gfx_text(b, 4, 224, m, 1, a->gen.fault ? 0xF800 : a->gen.cfg.enable ? 0xFFE0 : 0x7BEF, 0x0000)) < 0) return r; }
     { o = m; o = cat(o, "B"); if (a->pw.valid) { o = u32s(o, a->pw.bar); o = cat(o, "/16"); if (a->pw.low) o = cat(o, "!"); } else o = cat(o, "--"); o = cat(o, " G:"); o = cat(o, a->gen.fault ? "FLT" : a->gen.cfg.enable ? "ON" : "OFF"); *o = 0;   /* R18: battery model + generator state; shutdown is not wired */

@@ -150,7 +150,7 @@ hosttest-r18:
 	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include tests/test_r18_power_host.c $(SH)/src/power.c -o $(OUT)/test_r18_power_host && $(OUT)/test_r18_power_host
 
 hosttest-r17:
-	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include tests/test_r17_gen_host.c $(SH)/src/gen.c $(SH)/src/power.c -o $(OUT)/test_r17_gen_host && $(OUT)/test_r17_gen_host
+	$(or $(HOSTCC),cc) -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(SH)/include tests/test_r17_gen_host.c $(SH)/src/gen.c $(SH)/src/acq_ctrl.c $(SH)/src/power.c -o $(OUT)/test_r17_gen_host && $(OUT)/test_r17_gen_host
 
 hosttest-r16:
 	@mkdir -p $(OUT)

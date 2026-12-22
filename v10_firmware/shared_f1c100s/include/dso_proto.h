@@ -13,7 +13,7 @@ enum dso_ctl_res { DSO_RES_OK = 0, DSO_RES_LIMIT, DSO_RES_GATED, DSO_RES_REFUSED
 struct dso_info {
     uint32_t boot_ms, key_last; uint8_t pk_req; uint32_t pk_short, pk_long;   /* R24 */
     uint8_t bat_valid, bat_raw, bat_bar, bat_low, autooff_due; uint32_t idle_s;   /* R18 read-only battery/idle model */
-    uint8_t a_probe, b_probe, gen_en, gen_type; int32_t gen_fault; uint32_t gen_freq01, gen_duty, gen_amp;   /* R17 read-only generator status (no remote control exists) */
+    uint8_t a_probe, b_probe, gen_en, gen_type, gen_out; int32_t gen_fault; uint32_t gen_freq01, gen_duty, gen_amp;   /* R17 read-only generator status (no remote control exists) */
     uint8_t phase;                  /* 0 boot, 1 no config, 2 run, 3 fault */
     uint8_t run, mode, chmode, sel, tb_idx, a_vidx, b_vidx, a_cpl, b_cpl, trig_src, trig_sweep, trig_slope, trig_lvl, fe_ready, cal_state, roll, link_ok;
     uint8_t zoom, ztb;   /* R23 zoom (s[0x145], s[0x144]) */

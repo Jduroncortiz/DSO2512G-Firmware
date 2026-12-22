@@ -20,9 +20,16 @@ struct gen_cfg {              /* stock s[0xFA], s[0xFC], s[0x100], s[0x104], s[0
     uint32_t freq01;          /* 0.1 Hz units */
     uint32_t amp;             /* stock token: 3010, 3000, 2510 (default), 2500, 1 */
 };
+/* Output-state knowledge (R25-R1). This records what the SOFTWARE knows about the last acknowledged register write to reg 6, NOT the physical output:
+ * an acknowledged write (transport success) is the only evidence available; the FPGA gives no read-back of the output stage (U). */
+enum gen_out { GEN_OUT_UNCONFIRMED = 0,   /* no generator register write has been acknowledged yet (state after gen_init; hardware state before the first disable write is U) */
+               GEN_OUT_OFF = 1,           /* last reg-6 write with bit1 clear was acknowledged */
+               GEN_OUT_ON = 2,            /* last reg-6 write with bit1 set was acknowledged */
+               GEN_OUT_UNKNOWN = 3 };     /* a write failed or was ambiguous and no later disable write was acknowledged: activation is inhibited */
 struct gen_state {
     struct gen_cfg cfg;
     int      fault;           /* last hardware error (0 = none); latches output off until gen_clear_fault */
+    uint8_t  out_state;       /* enum gen_out */
     uint32_t prng;
     const uint8_t *rom;       /* optional 256-byte stock table (type 6) */
 };
@@ -34,6 +41,8 @@ int      gen_table_build(struct gen_state *g, uint8_t type, uint16_t out[256]);/
 int      gen_table_load(const struct fpga_ops *o, struct acq_hw_shadow *sh, const uint16_t t[256], uint32_t f01, uint32_t duty); /* 0x8000FDBC */
 int      gen_set_freq_duty(const struct fpga_ops *o, uint32_t f01, uint32_t duty);                                                /* 0x8000FCFC */
 int      gen_enable(const struct fpga_ops *o, struct acq_hw_shadow *sh, struct gen_state *g);   /* table (output off) -> freq/duty -> bit1 set */
-int      gen_disable(const struct fpga_ops *o, struct acq_hw_shadow *sh, struct gen_state *g);  /* zero table, bit1 clear (stock 0x8000FD68) */
-void     gen_clear_fault(struct gen_state *g);
+int      gen_disable(const struct fpga_ops *o, struct acq_hw_shadow *sh, struct gen_state *g);  /* bit1 clear FIRST (R25-R1), then zero table (stock 0x8000FD68 order differs: stock zeroes first) */
+void     gen_clear_fault(struct gen_state *g);                                                  /* clears the latch only when out_state != GEN_OUT_UNKNOWN; otherwise use gen_recover */
+int      gen_force_off(const struct fpga_ops *o, struct acq_hw_shadow *sh, struct gen_state *g); /* bounded (2 attempts) reg-6 write with bit1 and bit2 clear; no table access; updates out_state/fault */
+int      gen_recover(const struct fpga_ops *o, struct acq_hw_shadow *sh, struct gen_state *g);   /* gen_force_off; on an acknowledged write clears fault and returns GEN_OK */
 #endif

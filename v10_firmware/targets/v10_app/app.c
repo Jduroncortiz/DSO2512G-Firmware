@@ -11,6 +11,11 @@ int app_init(struct app *a, const struct fpga_ops *o)
     if ((r = o->reg_write(0x11, APP_LINK_TEST_WORD)) || (r = o->reg_read(0x11, &v))) { a->phase = APP_FAULT; a->last_err = r; a->faults++; return r; }
     a->link_word = v; a->link_ok = (v == APP_LINK_TEST_WORD);
     if (!a->link_ok) { a->phase = APP_FAULT; a->last_err = FPGA_ERR_STATE; a->faults++; return FPGA_ERR_STATE; }
+    /* R25-R1: once the link is verified, drive the generator output-enable (reg 6 bit1) and table-mode (bit2) to their documented disabled values with the shadow's arm bit (0). Bounded: two
+     * write attempts. No table access. Before this point the FPGA's own reset state governs the output (U): no register access is made through an unverified link except cmd_init (reg1) and the link
+     * word (reg 0x11, which is also the generator duty register: if the FPGA still held an enabled output across a CPU-only reset, its duty would change here). An unacknowledged write leaves
+     * out_state UNKNOWN (activation inhibited) and the application in APP_FAULT so that the recovery policy applies. */
+    if ((r = gen_force_off(o, &a->ses.sh, &a->gen))) { a->phase = APP_FAULT; a->last_err = r; a->faults++; return r; }
     a->phase = APP_NO_CONFIG;
     return FPGA_OK;
 }
@@ -543,10 +548,23 @@ int app_step(struct app *a)
     a->frames++; stats(a);
     return FPGA_OK;
 }
+/* Recovery contract (R25-R1). acq_session_clear_fault() has exactly two reachable results for a non-NULL session: FPGA_OK (state was ACQ_FAULT, now ACQ_READY) and FPGA_ERR_STATE
+ * (state was not ACQ_FAULT). Any other value is treated as a failed recovery (fail closed). The function never reports "ready": on success it only clears the fault latch and SCHEDULES re-initialisation
+ * - front end (fe_ready=0, re-applied by step_trig before any capture control), settings apply sequence (cfg_applied=0), trigger state, display validity - and bumps the settings epoch so the
+ * retained capture and its measurements are shown as stale ("OLD SETTINGS") and can never be taken for fresh data. Hardware state after a failed transfer is NOT rolled back (it is unknown).
+ * The generator is forced off during recovery (bounded), because its hardware state is unconfirmed after a fault. Returns FPGA_OK only when the application is again in APP_RUN with a READY session. */
 int app_clear_fault(struct app *a)
 {
-    if (a->phase != APP_FAULT || !a->link_ok) return FPGA_ERR_STATE;
-    int r = acq_session_clear_fault(&a->ses);
-    if (r == FPGA_ERR_STATE) { a->phase = a->ses.state == ACQ_READY ? APP_RUN : APP_NO_CONFIG; return FPGA_OK; }
-    a->phase = APP_RUN; return r;
+    int r;
+    if (!a || a->phase != APP_FAULT || !a->link_ok) return FPGA_ERR_STATE;
+    r = acq_session_clear_fault(&a->ses);
+    if (r != FPGA_OK && r != FPGA_ERR_STATE) { a->last_err = r; return r; }              /* unreachable today; fail closed if the session contract ever grows */
+    if (a->ses.state != ACQ_READY && a->ses.state != ACQ_NO_CONFIG) return FPGA_ERR_STATE;   /* e.g. ACQ_CAPTURING left behind: still faulted */
+    if (a->ses.ops && (a->gen.cfg.enable || a->gen.out_state == GEN_OUT_ON || a->gen.out_state == GEN_OUT_UNKNOWN)) {
+        r = gen_recover(a->ses.ops, &a->ses.sh, &a->gen);                                /* success clears the generator latch; failure leaves UNKNOWN (activation inhibited) */
+        if (r) a->last_err = r;                                                          /* acquisition recovery proceeds; the generator stays inhibited */
+    }
+    a->fe_ready = 0; a->cfg_applied = 0; acq_trig_init(&a->trig); a->img[0xEC] = 0; a->st.valid = 0; a->set_epoch++;
+    if (a->ses.state == ACQ_NO_CONFIG) { a->phase = APP_NO_CONFIG; return ACQ_ERR_NOCFG; }
+    a->phase = APP_RUN; return FPGA_OK;
 }

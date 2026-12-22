@@ -1,5 +1,7 @@
 # V10-R25 report — integrated native firmware evaluation candidate
 
+> **R25-R1 note:** this document describes the frozen R25 baseline (`42982b9`). Audit findings on generator fault containment, application fault recovery, the watchdog budget wording (per boot), the distribution checker and the erase-sector count (24, not 23) are dispositioned in `docs/V10_R25_R1_AUDIT_REMEDIATION.md`; sections 7 and 8 below are superseded where they differ.
+
 **NOT HARDWARE VALIDATED — NOT AUTHORIZED FOR INSTALLATION.** No physical hardware, flash, programmer or USB host was used. All evidence is static analysis, Unicorn/host tests with control-flow-only fakes and controlled numerical inputs (not an instrument model). Baseline `v10-r24` @ `782bca9`; cumulative local branch `v10-r25`; nothing pushed.
 
 ## 1. Scope
@@ -44,7 +46,7 @@ Labels: **I** implemented, **V** offline-verified (stock-equivalence/format vect
 | Status | I,V (vectors), H | I,V,H | I,V,H | I,V,H | I,V (2-view arithmetic), H | I,V (stage engine),H | I (limited),H |
 
 ## 5. Boot-contract review and startup diagnostics
-See `docs/V10_NATIVE_EVALUATION_PLAN.md` sections 1–2. Outcome: candidate header is the stock structure, never `eGON.EXE`; body flat at `0x80000000`; image 95,368 B occupies 23 4-KiB sectors from `0x30000` (limit `0x140000`); beyond-image flash is not assumed free. Milestone bits ENTRY…NOR_FAIL (0..13) are reported on UART2 (`MS <NAME>`, one `MS CATCHUP` line summarising pre-UART milestones), on the LCD (`BOOT 0xHHHH`) and in `#STATUS BOOT=`. All reporting is bounded, uses existing interfaces and adds no GPIO/FPGA writes. A DIAG configuration (`-DV10_DIAG`, separate banner and hashes) adds `D CAP/D LASTERR/D PHASE` lines.
+See `docs/V10_NATIVE_EVALUATION_PLAN.md` sections 1–2. Outcome: candidate header is the stock structure, never `eGON.EXE`; body flat at `0x80000000`; image 95,368 B occupies 24 4-KiB sectors from `0x30000` (R25-R1 correction of the earlier 23; end exclusive `0x47488`, aligned end `0x48000`) (limit `0x140000`); beyond-image flash is not assumed free. Milestone bits ENTRY…NOR_FAIL (0..13) are reported on UART2 (`MS <NAME>`, one `MS CATCHUP` line summarising pre-UART milestones), on the LCD (`BOOT 0xHHHH`) and in `#STATUS BOOT=`. All reporting is bounded, uses existing interfaces and adds no GPIO/FPGA writes. A DIAG configuration (`-DV10_DIAG`, separate banner and hashes) adds `D CAP/D LASTERR/D PHASE` lines.
 
 ## 6. Key-event diagnostics
 UART `KEY 0x…`, `#STATUS KEYLAST=`, `PWRKEY_*` counters; no firmware change is needed to record labels (`docs/V10_PHYSICAL_KEY_OBSERVATIONS.md`).

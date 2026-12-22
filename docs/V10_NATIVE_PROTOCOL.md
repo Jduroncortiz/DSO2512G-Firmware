@@ -17,7 +17,7 @@ CDC-ACM serial, ASCII, one command per line terminated by `\n` (a preceding `\r`
 | `#WAV2,1` / `#WAV2,2` | `#OK,<320-byte header hex>,<A: 300 row_lo + 300 row_hi bytes hex>[,<B …>]` | **display rows** (not samples): `,1` main view, `,2` zoom second view. Header byte 0 = run state, byte 2 = CH-B present, rest 0 |
 | `#AUTO?` | `#OK,AUTO,READONLY=1,STATE=,STAGE=,ITER=,HOLD=,RUNS=,ERR=,REMOTE=DENIED,VALIDATED=0` | AUTO status only |
 | `#FREQ?` | `#OK,FREQ,READONLY=1,SRC=FPGA-REG18-19,STATE=BUSY\|VALID\|INVALID\|UNAVAILABLE,COUNTER=,TIMECNT=,POLLS=[,RAW=],UNIT=UNKNOWN,VALIDATED=0` | raw counter reporting; no unit, range or accuracy is claimed |
-| `#GEN?` | `#OK,GEN,READONLY=1,EN=,TYPE=,FREQ01=,DUTY=,AMP=,…` | generator status only |
+| `#GEN?` | `#OK,GEN,READONLY=1,EN=,TYPE=,FREQ01=,DUTY=,AMP=,FAULT=,OUTSTATE=` (R25-R1: `OUTSTATE` 0 UNCONFIRMED, 1 OFF, 2 ON, 3 UNKNOWN = software knowledge of the last acknowledged reg-6 write, not physical confirmation) | generator status only |
 | `#REC?` | `#OK,REC,READONLY=1,STORE=NOR,LIVE=0,COUNT=,CAP=,OPEN=NONE\|…` | saved-record index summary |
 | `#REC,<n>` | `…,OPEN=n,SLOT=,TB_IDX=,CHMODE=,MODE_EF=,WIN_FIRST=,WIN_LAST=,A_PROBE=,B_PROBE=,KIND=DISPLAYROWS,RAW=0` | opens record n **for viewing only** (the instrument shows "SAVED RECORD n/N … NOT LIVE"); metadata only over USB; never exported as a live capture |
 | `#REC,CLOSE` | as `#REC?` | returns the display to the live acquisition |

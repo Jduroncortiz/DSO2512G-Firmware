@@ -179,7 +179,7 @@ static void cmd_rec(struct dso_proto *p, const char *a1)
 static void cmd_gen(struct dso_proto *p)
 {
     struct dso_info in; struct w o = { p->buf, p->buf + DSO_BUF, 0 }; p->ops->info(p->ops->ctx, &in);
-    ws(&o, "#OK,GEN,READONLY=1"); wk(&o, ",EN=", in.gen_en); wk(&o, ",TYPE=", in.gen_type); wk(&o, ",FREQ01=", in.gen_freq01); wk(&o, ",DUTY=", in.gen_duty); wk(&o, ",AMP=", in.gen_amp); wki(&o, ",FAULT=", in.gen_fault); ws(&o, "\n"); text_done(p, &o);
+    ws(&o, "#OK,GEN,READONLY=1"); wk(&o, ",EN=", in.gen_en); wk(&o, ",TYPE=", in.gen_type); wk(&o, ",FREQ01=", in.gen_freq01); wk(&o, ",DUTY=", in.gen_duty); wk(&o, ",AMP=", in.gen_amp); wki(&o, ",FAULT=", in.gen_fault); wk(&o, ",OUTSTATE=", in.gen_out); ws(&o, "\n"); text_done(p, &o);
 }
 static int dirarg(const char *a) { return (a && a[0] == '+' && !a[1]) ? 1 : (a && a[0] == '-' && !a[1]) ? -1 : 0; }
 static void do_ctl(struct dso_proto *p, unsigned item, int dir)

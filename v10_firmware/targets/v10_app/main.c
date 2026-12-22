@@ -67,7 +67,7 @@ static void ms_catchup(void) { say("MS CATCHUP "); sayhex(g_ms); say("\r\n"); }
  *  - recoverable application fault (APP_FAULT with the FPGA link verified): feed while at most 5 bounded recovery attempts (1 per second, app_clear_fault) are made; 30 healthy seconds reset the budget.
  *  - unrecoverable (FPGA link never verified) or recovery budget exhausted: stop feeding -> the watchdog resets the unit (a reset loop here is deliberate and visible, never hidden by feeding).
  * Exceptions never feed. Shutdown stops feeding only as its explicit step. */
-static uint32_t g_wd_t0; static unsigned g_wd_on, g_rec_tries, g_ok_ticks;
+static uint32_t g_wd_t0, g_flt_seen; static unsigned g_wd_on, g_rec_tries, g_ok_ticks;   /* volatile state: a watchdog reset restores g_rec_tries to 0 (the budget is PER BOOT, not a lifetime bound); nothing is persisted */
 static void wd_service(void)
 {
     if (!g_wd_on || g_wd_stop) return;
@@ -76,8 +76,11 @@ static void wd_service(void)
     if (g_app.phase == APP_FAULT) {
         g_ok_ticks = 0;
         if (!g_app.link_ok || g_rec_tries >= 5u) return;                          /* unrecoverable / exhausted: no feed */
-        g_rec_tries++; (void)app_clear_fault(&g_app);
-    } else if (g_rec_tries && ++g_ok_ticks >= 30u) { g_rec_tries = 0; g_ok_ticks = 0; }
+        g_rec_tries++; (void)app_clear_fault(&g_app); g_flt_seen = g_app.faults;      /* each attempt consumes budget whatever its result; a failed attempt leaves APP_FAULT, so the next tick tries again until 5 are used */
+    } else if (g_rec_tries) {
+        if (g_app.faults != g_flt_seen) { g_flt_seen = g_app.faults; g_ok_ticks = 0; }     /* a new fault since the last tick is not a healthy second */
+        else if (++g_ok_ticks >= 30u) { g_rec_tries = 0; g_ok_ticks = 0; }
+    }
     plat_wdog_feed();
 }
 int main(void)

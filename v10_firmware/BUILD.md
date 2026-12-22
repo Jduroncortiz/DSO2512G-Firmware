@@ -19,3 +19,5 @@ One command (clean build twice, compare, DIAG build, local candidates, manifest)
     export PATH=<toolchain>/bin:$PATH
     cd v10_firmware && python3 tools/make_eval_candidate.py --stock-body /path/body.bin --out /path/V10_NATIVE_EVAL_LOCAL_ONLY
 (`--out` must contain `LOCAL_ONLY`.) Individual steps: `make OUT=out STOCK_BODY=… all undef-app stack-check audit-ro`; DIAG: `make OUT=out/diag EXTRA_CFLAGS=-DV10_DIAG STOCK_BODY=… all undef-app stack-check`; image: `python3 tools/make_app_image.py build out/v10_app.bin <LOCAL_ONLY dir> --elf out/v10_app.elf --local-stock-derived`. Checks: `python3 tools/check_dist.py` from `v10_firmware/` and `python3 v10_firmware/tools/check_dist.py` from the repo root. Binaries containing stock-derived tables are local only.
+
+R25-R1: `python3 tools/check_dist.py --selftest` exercises the distribution checker on temporary trees (tampered/unauthorized binaries refused, Windows separators normalised). The checker is a filename/hash policy check only; it does not prove licensing or provenance.

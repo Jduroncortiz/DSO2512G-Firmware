@@ -147,7 +147,7 @@ static void applife(void)
     /* link check: the fixture echoes nothing -> reg 0x11 readback 0 != 0x123456 -> FAULT, and no other register was written */
     nw = 0; CK(app_init(&a, &OPS) == FPGA_ERR_STATE); CK(a.phase == APP_FAULT && nw == 2 && W[0].r == 1 && W[0].v == 1 && W[1].r == 0x11 && W[1].v == APP_LINK_TEST_WORD && !a.link_ok);   /* R11: stock fpga_cmd_init (reg1=1) precedes the link test */
     CK(app_set_config(&a, &c, 0) == FPGA_ERR_STATE); CK(app_clear_fault(&a) == FPGA_ERR_STATE);
-    echo11 = APP_LINK_TEST_WORD; nw = 0; CK(app_init(&a, &OPS) == 0 && a.phase == APP_NO_CONFIG && a.link_ok && nw == 2);
+    echo11 = APP_LINK_TEST_WORD; nw = 0; CK(app_init(&a, &OPS) == 0 && a.phase == APP_NO_CONFIG && a.link_ok && nw == 3 && W[2].r == 6 && W[2].v == 0 && a.gen.out_state == GEN_OUT_OFF);   /* R25-R1: bounded generator disable write after the link check */
     nw = 0; CK(app_step(&a) == 0 && nw == 0 && a.frames == 0);                              /* NO_CONFIG: no hardware access */
     CK(app_set_config(&a, &c, 0) == 0 && a.phase == APP_RUN);
     rd_status_seq[0] = 2; rd_status_n = 1; rd_status_i = 0; rd_trig = 10; pat = 128; nw = 0;
@@ -155,7 +155,23 @@ static void applife(void)
     rd_status_n = 0; rd_status_i = 0; a.ses.budget_polls = 3;
     CK(app_step(&a) == FPGA_ERR_TIMEOUT && a.phase == APP_FAULT && !a.st.valid && a.faults == 1);
     nw = 0; CK(app_step(&a) == FPGA_ERR_TIMEOUT && nw == 0);                                 /* FAULT: no further hardware access */
+    a.fe_ready = 1; a.cfg_applied = 1; a.set_epoch = 7; a.st.valid = 1; a.gen.cfg.enable = 1; a.gen.out_state = GEN_OUT_ON; a.ses.sh.reg6 |= 2; nw = 0;
     CK(app_clear_fault(&a) == 0 && a.phase == APP_RUN);
+    /* R25-R1 recovery contract: re-initialisation is scheduled (never reported as ready hardware), stale data is marked, the generator is forced off */
+    CK(!a.fe_ready && !a.cfg_applied && !a.st.valid && a.set_epoch == 8 && a.ses.state == ACQ_READY);
+    CK(!a.gen.cfg.enable && a.gen.out_state == GEN_OUT_OFF && !(a.ses.sh.reg6 & 2) && nw == 1 && W[0].r == 6 && !(W[0].v & 2));
+    /* a failed generator disable during recovery does not stop acquisition recovery but keeps activation inhibited */
+    a.phase = APP_FAULT; a.ses.state = ACQ_FAULT; a.gen.cfg.enable = 1; a.gen.out_state = GEN_OUT_ON; a.ses.sh.reg6 |= 2; nw = 0; fail_write_at = 0;
+    CK(app_clear_fault(&a) == 0 && a.phase == APP_RUN && a.gen.out_state == GEN_OUT_UNKNOWN && a.gen.fault); fail_write_at = -1;
+    CK(app_clear_fault(&a) == FPGA_ERR_STATE);                                               /* not faulted: refused */
+    /* phase FAULT with the session still capturing / unexpected state: fail closed */
+    a.phase = APP_FAULT; a.ses.state = ACQ_CAPTURING; CK(app_clear_fault(&a) == FPGA_ERR_STATE && a.phase == APP_FAULT);
+    /* phase FAULT with the session never configured: not ready */
+    a.ses.state = ACQ_NO_CONFIG; CK(app_clear_fault(&a) == ACQ_ERR_NOCFG && a.phase == APP_NO_CONFIG);
+    /* startup: a failed generator-disable write after a verified link is a fault, activation inhibited */
+    echo11 = APP_LINK_TEST_WORD; nw = 0; fail_write_at = 2; CK(app_init(&a, &OPS) == GEN_ERR_HW && a.phase == APP_FAULT && a.link_ok && a.gen.out_state == GEN_OUT_UNKNOWN); fail_write_at = -1;
+    /* recovery re-establishes the disabled output once the transport works */
+    CK(app_clear_fault(&a) == ACQ_ERR_NOCFG && a.gen.out_state == GEN_OUT_OFF && a.gen.fault == 0);
     (void)v;
 }
 int main(int argc, char **argv)
