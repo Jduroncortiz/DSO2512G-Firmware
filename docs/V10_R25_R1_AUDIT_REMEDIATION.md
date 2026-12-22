@@ -38,5 +38,8 @@ Two clean builds byte-identical; toolchain xPack GCC 14.2.1-1.1; stock body `34e
 | **DIAG candidate** | 96,192 | `9addd878f98ec06dae8f027e1e7644505395d30311aad16556481bd10e1bf308` | `0x477C0` | 24 | `0x48000` | 2,112 |
 For comparison the frozen R25 candidates (95,368 B → `0x47488`; 95,656 B → `0x475A8`) also touch 24 sectors with 2,936 / 2,648 tail bytes. The tail bytes belong to existing flash content that any programming procedure must preserve (read-modify-write of the whole sector from the verified backup). `.text` 95,884 B, `.bss` 50,156 B + `.ttb` 16,384 B (66,540 B), static stack bound 3,056 B of 4,096 B (default and DIAG; no measured high-water mark).
 
+## Build-system observation (no change made)
+The Makefile has no header dependency tracking: after editing a header (here `gen.h`, which changes `struct gen_state`) an incremental `make` in an existing `out/` directory can link stale objects. Evidence: an incremental DIAG build in `out/diag` produced a hash different from the clean build. All R25-R1 candidates, maps and the stack report come from clean builds (`tools/make_eval_candidate.py` always builds in fresh directories; the standalone `out/` and `out/diag` trees were removed and rebuilt before the numbers below were taken). Host tests compile all sources in one invocation and are not affected. Use clean builds for anything that is hashed.
+
 ## Not established / remaining
 Physical output behaviour of reg 6 bit1 and the FPGA state across CPU resets; watchdog timeout seconds; PE6 role; whether the added startup write has any effect (U); everything listed as hardware-dependent in R25. No new feature was added; R25 is not replaced — R25-R1 candidates are separate artifacts.
