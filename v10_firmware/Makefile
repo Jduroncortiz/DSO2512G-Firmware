@@ -7,6 +7,10 @@ CFLAGS := -mcpu=arm926ej-s -marm -mfloat-abi=soft -ffreestanding -fno-builtin -f
 OUT ?= out
 # R25: separately identified diagnostic build:  make OUT=out/diag EXTRA_CFLAGS=-DV10_DIAG all undef-app   (same sources; adds verbose UART2 traces, never changes control flow)
 CFLAGS += $(EXTRA_CFLAGS)
+# Dependency tracking (Stage 5): the compiler writes one .d file per object listing every header it actually read (-MMD: user headers only; -MP: phony header targets so a
+# deleted header cannot break the build). The .d files are included at the end of this file. Objects also depend on $(OUT)/.build_flags, so a change of compiler, CFLAGS or
+# EXTRA_CFLAGS (e.g. Standard vs -DV10_DIAG) rebuilds everything in that OUT directory instead of silently reusing stale objects. DEPFLAGS does not change generated code.
+DEPFLAGS := -MMD -MP
 # Stock-derived LCD init table (NOT shipped in the public archive): generated locally from YOUR compatible stock body, e.g.
 #   make STOCK_BODY=/path/stock_body.bin      (or provide your own file: make LCD_INIT_SEQ=/path/lcd_init_seq.c)
 STOCK_BODY ?=
@@ -40,14 +44,18 @@ $(LCD_INIT_SEQ):
 	 echo '       Generate it from your own compatible V2.0.5-III application body:  make STOCK_BODY=/path/to/stock_body.bin'; \
 	 echo '       (see stock_derived/README.md and ../COMPATIBILITY.md)'; false
 endif
-$(OUT)/%.o: %.c
-	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -c $< -o $@
-$(OUT)/start.o: targets/lcd_bringup/start.S
+FORCE:
+$(OUT)/.build_flags: FORCE
 	@mkdir -p $(OUT)
-	$(CC) $(CFLAGS) -c $< -o $@
+	@printf '%s\n' '$(CC) $(CFLAGS)' | cmp -s - $@ || printf '%s\n' '$(CC) $(CFLAGS)' > $@
+$(OUT)/%.o: %.c $(OUT)/.build_flags
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
+$(OUT)/start.o: targets/lcd_bringup/start.S $(OUT)/.build_flags
+	@mkdir -p $(OUT)
+	$(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 # EXPERIMENTAL, NOT physically validated, not a flash image (no .EXE/EXEC header is produced)
-lcd_bringup: $(OBJS)
+lcd_bringup: $(OBJS) targets/lcd_bringup/lcd_bringup.ld
 	$(LD) $(LDCOMMON) -T targets/lcd_bringup/lcd_bringup.ld -Map=$(OUT)/lcd_bringup.map $(OBJS) -o $(OUT)/lcd_bringup.elf
 	$(SIZE) $(OUT)/lcd_bringup.elf; $(OBJCOPY) -O binary $(OUT)/lcd_bringup.elf $(OUT)/lcd_bringup.bin; $(OBJDUMP) -d $(OUT)/lcd_bringup.elf > $(OUT)/lcd_bringup.dis
 undef: lcd_bringup
@@ -63,11 +71,13 @@ hosttest-r5: $(LCD_INIT_SEQ)
 # ---- R9 native application (EXPERIMENTAL, NOT physically validated; no flash image) ----
 APP_SRCS := $(SH)/src/nor_ro.c $(SH)/src/keypad.c $(SH)/src/ctl_keys.c $(SH)/src/meas_time.c $(SH)/src/f1c100s_pio.c $(SH)/src/f1c100s_timer.c $(SH)/src/lcd_ctrl.c $(LCD_INIT_SEQ) $(SH)/src/f1c100s_pwm.c $(SH)/src/f1c100s_uart.c $(SH)/src/f1c100s_spi.c $(SH)/src/fpga_sample.c $(SH)/src/acq_plan.c $(SH)/src/acq_ctrl.c $(SH)/src/acq_session.c $(SH)/src/acq_settings.c $(SH)/src/acq_derive.c $(SH)/src/acq_timebase.c $(SH)/src/acq_trig.c $(SH)/src/frontend.c $(SH)/src/nvm_cal.c $(SH)/src/wf.c $(SH)/src/meas_acc.c $(SH)/src/meas_stock.c $(SH)/src/gfx.c $(SH)/src/aeabi_div.c $(SH)/src/usb_hw.c $(SH)/src/usb_dev.c $(SH)/src/usb_musb.c $(SH)/src/usb_cdc.c $(SH)/src/dso_snap.c $(SH)/src/dso_proto.c $(BD)/board_lcd.c $(BD)/board_panel.c $(BD)/board_fpga.c targets/v10_app/app.c targets/v10_app/app_gen.c $(SH)/src/gen.c $(SH)/src/platform.c $(SH)/src/lifecycle.c $(SH)/src/zoom_auto.c $(SH)/src/auto_setup.c $(SH)/src/fast_interp.c $(SH)/src/norm_src.c $(SH)/src/freq_cnt.c $(SH)/src/saved_rec.c $(SH)/src/pwrkey.c $(INTERP_OBJ) $(GEN_ROM_OBJ) $(SH)/src/power.c targets/v10_app/app_usb.c targets/v10_app/app_view.c targets/v10_app/main.c
 APP_OBJS := $(patsubst %.c,$(OUT)/%.o,$(APP_SRCS)) $(OUT)/app_start.o
-$(OUT)/app_start.o: targets/v10_app/start.S
+$(OUT)/app_start.o: targets/v10_app/start.S $(OUT)/.build_flags
 	@mkdir -p $(OUT)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
+# header / generated-source dependencies recorded by the compiler (first build: files do not exist yet, hence -include)
+-include $(OBJS:.o=.d) $(APP_OBJS:.o=.d)
 LIBGCC := $(shell $(CC) -mcpu=arm926ej-s -marm -mfloat-abi=soft -print-libgcc-file-name)   # GCC runtime (soft-float IEEE helpers used by acq_derive.c); linked only into v10_app
-v10_app: $(APP_OBJS)
+v10_app: $(APP_OBJS) targets/v10_app/v10_app.ld
 	$(LD) $(LDCOMMON) -T targets/v10_app/v10_app.ld -Map=$(OUT)/v10_app.map $(APP_OBJS) $(LIBGCC) -o $(OUT)/v10_app.elf
 	$(SIZE) $(OUT)/v10_app.elf; $(OBJCOPY) -O binary $(OUT)/v10_app.elf $(OUT)/v10_app.bin; $(OBJDUMP) -d $(OUT)/v10_app.elf > $(OUT)/v10_app.dis
 undef-app: v10_app
