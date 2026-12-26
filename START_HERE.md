@@ -2,6 +2,8 @@
 
 **DEVELOPER PREVIEW — NOT PHYSICALLY VALIDATED — NOT READY FOR GENERAL INSTALLATION.**
 
+**Experimental firmware. Not physically validated and not intended for general installation. Hardware evaluation must follow the documented backup, recovery qualification and controlled commissioning procedures.**
+
 1. Read `README.md` (what/why) and `KNOWN_LIMITATIONS.md` (what is *not* known).
 2. Install the toolchain and build: `BUILD_INSTRUCTIONS.md` (about 5 minutes; Linux x86-64 was the only environment exercised).
 3. Run `bash verification/verify_package.sh <XPACK_DIR>` — checks the checksum manifest, builds both tracks, runs all host tests and (with an optional stock-application input you supply) reproduces the frozen R8.1 application hash.

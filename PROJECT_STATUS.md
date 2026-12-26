@@ -1,5 +1,7 @@
 # Project status
 
+> **Experimental firmware. Not physically validated and not intended for general installation. Hardware evaluation must follow the documented backup, recovery qualification and controlled commissioning procedures.**
+
 **DEVELOPER PREVIEW — NOT PHYSICALLY VALIDATED.** Evidence tags: **S** stock-binary fact · **R** reconstructed from disassembly · **H** host-tested (software only; says nothing about electrical behaviour) · **I** inference · **U** unknown · **HW** hardware-validated. **No row below has HW status.** "Implemented" means source exists and compiles; it never means "works on the instrument".
 
 ## Track A — standalone reconstructed V10 firmware (`v10_firmware/`)

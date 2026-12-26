@@ -9,6 +9,10 @@
 >
 > Nothing in this package has been programmed into, booted on, or run on a physical oscilloscope. Everything described as "working" below means *compiles, links, and passes host-side software tests* (evidence tag **H**). No result carries the hardware-validated tag **HW**. Do not install anything derived from this package on an instrument you cannot recover by external SPI-flash programming. No ready-to-flash image is distributed.
 
+> **Experimental firmware. Not physically validated and not intended for general installation. Hardware evaluation must follow the documented backup, recovery qualification and controlled commissioning procedures.**
+>
+> **Branches.** `main` = reviewed, frozen R8.1 Developer Preview (checksum-verified by `verification/verify_package.sh`). `develop` = cumulative, **unvalidated** native V10 development (R9–R25-R1, local candidates only, never installed). Historical `v10-rN` branches are preserved checkpoints. See `docs/WORKSPACE_LAYOUT.md` and `verification/README.md`.
+
 ## What this is
 
 Source code, patch tooling and reverse-engineering notes for the **ZEEWEII DSO2512G** oscilloscope, hardware revision **PCB V10.1.1-III** (Allwinner F1C100s, ARM926EJ-S; Winbond W25Q32JV 4 MiB SPI flash; stock firmware **V2.0.5-III**). It contains two clearly separate development tracks:

@@ -1,5 +1,7 @@
 # Known limitations
 
+> **Experimental firmware. Not physically validated and not intended for general installation. Hardware evaluation must follow the documented backup, recovery qualification and controlled commissioning procedures.**
+
 **NOT PHYSICALLY VALIDATED.** Limitations are grouped; each states evidence (S/R/H/I/U).
 
 ## Validation
