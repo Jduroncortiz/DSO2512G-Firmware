@@ -1,3 +1,5 @@
+# FROZEN R8.1 RELEASE VERIFICATION: valid for main / the R8.1 tag only. It checks SHA256SUMS (historical R8.1 record), which is intentionally
+# NOT regenerated for development changes. Development verification: develop-ci.yml / verification/verify_development.sh.
 name: Firmware & Host Verification
 
 on:
