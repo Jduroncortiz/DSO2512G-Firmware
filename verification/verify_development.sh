@@ -45,6 +45,7 @@ if has 1; then echo "== Tier 1: source-only compilation (synthetic placeholder L
   python3 -I v10_firmware/tools/make_stub_lcd_init.py v10_firmware/out/ci_source_only/lcd_init_seq_stub.c || bad "stub table"
   S="LCD_INIT_SEQ=out/ci_source_only/lcd_init_seq_stub.c OUT=out/ci_source_only XPACK_DIR=$XPACK"
   run t1_build_deps_arm bash verification/test_build_deps_arm.sh "$XPACK" && { passmark "$LOGDIR/t1_build_deps_arm.log" && ok "arm_build g3 build-dependency regression (headers, flags, linker scripts; incremental == clean)" || bad "arm_build dependency regression: exit 0 but no PASS marker"; }
+  run t1_build_deps_neg bash verification/test_build_deps_negative.sh "$XPACK" && { passmark "$LOGDIR/t1_build_deps_neg.log" && ok "dependency regressions fail closed when a build fails (negative regression)" || bad "negative regression: exit 0 but no PASS marker"; }
   run t1_v10_bringup make -C v10_firmware $S lcd_bringup undef && ok "v10 lcd_bringup compiles and links; no undefined symbols"
   run t1_v10_app make -C v10_firmware $S v10_app undef-app && ok "v10_app compiles and links; no undefined symbols"
   run t1_stack make -C v10_firmware $S stack-check && ok "v10_app stack bound within budget"
@@ -77,6 +78,7 @@ if has 3; then echo "== Tier 3: distribution verification (name/hash/content pol
   run t3_dist python3 -I v10_firmware/tools/check_dist.py && ok "check_dist.py (tracked tree)"
   run t3_dist_self python3 -I v10_firmware/tools/check_dist.py --selftest && ok "check_dist.py --selftest"
   run t3_relsum python3 -I verification/release_checksums.py --selftest && ok "release_checksums.py --selftest (release-specific manifests; frozen SHA256SUMS name reserved)"
+  run t3_relsum_iso python3 -I verification/release_checksums.py --selftest-isolation && ok "release_checksums.py --selftest-isolation (no file outside its own temporary directory touched; concurrent invocations)"
   run t3_pyc python3 -m py_compile patcher/*.py tools/*.py reconstructed_firmware/tools/*.py v10_firmware/tools/*.py verification/*.py examples/*.py && ok "py_compile of project tools"
 fi
 if has 4; then echo "== Tier 4: complete local build with PRIVATE stock input"

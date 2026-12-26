@@ -20,7 +20,7 @@
     python3 -I verification/release_checksums.py generate --rev <tag> --out <release-name>.sha256sums     # also writes <release-name>.sha256sums.sha256
     python3 -I verification/release_checksums.py verify --rev <tag> <release-name>.sha256sums            # or --dir <checked-out dir, core.autocrlf=false>
 
-Generation refuses an existing output, the reserved name `SHA256SUMS`, and any tree that violates the `check_dist.py` policy (so a synthetic image or a private vector cannot be sealed into a release). Publish the manifest and its `.sha256` as release assets; the manifest is not stored inside the tree it describes.
+Outputs are created exclusively (`open(..., 'x')`): an existing manifest or companion file is never overwritten, a partial creation removes only what that invocation created, and concurrent invocations cannot interfere. Generation refuses an existing output, the reserved name `SHA256SUMS`, and any tree that violates the `check_dist.py` policy (so a synthetic image or a private vector cannot be sealed into a release). Publish the manifest and its `.sha256` as release assets; the manifest is not stored inside the tree it describes.
 
 ## What public CI records
 `develop-ci.yml` runs tiers 1-3 and writes the list of passed and SKIPPED items to the run summary. Tier 2 vector-based tests are SKIPPED in public CI because the private vectors are absent; skipped is not passed.

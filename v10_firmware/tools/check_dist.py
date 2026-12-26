@@ -47,7 +47,7 @@ def check(lst, base, rd=None):
         if by_name and not pinned_ok(rd, n, raw): bad.append(n); continue
         if n not in ALLOW_DOC:
             data = rd(raw)
-            if b'\0' in data[:8192 if len(data) > 8192 else len(data)] and SENTINEL in data: bad.append(n)
+            if b'\0' in data and SENTINEL in data: bad.append(n)   # binary = contains a NUL byte at ANY offset
     return bad
 def selftest():
     def mk(d, rel, data):
@@ -67,13 +67,14 @@ def selftest():
         expect('windows separators refused', check(['arm_build\\out\\y.bin', '.\\vectors\\z.BIN'], d) == ['arm_build/out/y.bin', 'vectors/z.BIN'])
         expect('upper-case extension refused', check(['x/Y.ELF'], d) == ['x/Y.ELF'])
         mk(d, 'v10_firmware/tests/vectors/r11_vectors.txt', b'v'); mk(d, 'v10_firmware/tests/vectors/README.md', b'doc'); mk(d, 'v10_firmware/tests/vectors/readme.md', b'doc'); mk(d, 'other/tests/vectors/notes.txt', b'n')
-        mk(d, 'rel/image.dat', b'\0\1' + SENTINEL); mk(d, 'src/make_stub.py', b'SENT = "' + SENTINEL + b'"')
-        b2 = set(check(['v10_firmware/tests/vectors/r11_vectors.txt', 'v10_firmware/tests/vectors/README.md', 'v10_firmware/tests/vectors/readme.md', 'other/tests/vectors/notes.txt', 'rel/image.dat', 'src/make_stub.py'], d))
+        mk(d, 'rel/late.dat', b'A' * 20000 + b'\0' + SENTINEL); mk(d, 'rel/image.dat', b'\0\1' + SENTINEL); mk(d, 'src/make_stub.py', b'SENT = "' + SENTINEL + b'"')
+        b2 = set(check(['v10_firmware/tests/vectors/r11_vectors.txt', 'v10_firmware/tests/vectors/README.md', 'v10_firmware/tests/vectors/readme.md', 'other/tests/vectors/notes.txt', 'rel/image.dat', 'rel/late.dat', 'src/make_stub.py'], d))
         expect('private vector text file refused', 'v10_firmware/tests/vectors/r11_vectors.txt' in b2)
         expect('vectors README.md (exact permitted documentation) allowed', 'v10_firmware/tests/vectors/README.md' not in b2)
         expect('vectors/readme.md (different case) refused', 'v10_firmware/tests/vectors/readme.md' in b2)
         expect('any other tests/vectors/ directory refused', 'other/tests/vectors/notes.txt' in b2)
         expect('renamed synthetic binary image refused by content', 'rel/image.dat' in b2)
+        expect('binary whose first NUL byte is beyond offset 8192 refused by content', 'rel/late.dat' in b2)
         expect('text source mentioning the sentinel allowed', 'src/make_stub.py' not in b2)
         expect('former cal_default_model.bin pin is gone (genuine-looking content now refused)', 'v10_firmware/tests/vectors/cal_default_model.bin' in check(['v10_firmware/tests/vectors/cal_default_model.bin'], d))
     with tempfile.TemporaryDirectory() as d:    # genuine pinned content is accepted only at the exact path
