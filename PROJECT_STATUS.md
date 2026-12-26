@@ -31,7 +31,7 @@ R20: zoom key + AUTO timebase stage reconstructed (not wired), boot0 handover ev
 | Acquisition session (R9) | `acq_session.c` | R (I for the wait order), H | Bounded capture cycle, validity flag, fault state; no data is synthesised. |
 | Measurement loop (R9) | `meas_acc.c` | R, ARM-model differential | Accumulation loop only; post-loop normalisation/RMS **U**. |
 | Application lifecycle (R9) | `targets/v10_app/` | R, compiles, H | Stays in NO_CONFIG until a configuration source exists; no hardware run. |
-| Host tests | `tests/test_v10_host.c`, `test_r5_host.c`, `test_r9_host.c` | H | run under ASan/UBSan (results in `DEVELOPER_PREVIEW_BUILD_REPORT.md`). |
+| Host tests | `tests/test_v10_host.c`, `test_r5_host.c`, `test_r9_host.c` | H | run under ASan/UBSan (`BUILD_INSTRUCTIONS.md`, `verification/verify_package.sh`; development checks: `verification/verify_development.sh`). |
 | Minimal V10 target | `arm_build/minimal_v10/` | compiles | Early minimal UART/boot probe; its README predates the R5 drivers. |
 | Boot on hardware, display output, UART output | — | **U** | Never run. |
 
