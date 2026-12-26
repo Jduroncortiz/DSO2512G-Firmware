@@ -41,6 +41,15 @@ if has 1; then echo "== Tier 1: source-only compilation (synthetic placeholder L
   run t1_v10_bringup make -C v10_firmware $S lcd_bringup undef && ok "v10 lcd_bringup compiles and links; no undefined symbols"
   run t1_v10_app make -C v10_firmware $S v10_app undef-app && ok "v10_app compiles and links; no undefined symbols"
   run t1_stack make -C v10_firmware $S stack-check && ok "v10_app stack bound within budget"
+  # build classification: every Tier-1 artifact is SYNTHETIC_SOURCE_ONLY and must be refused by the packaging tools
+  SENT=DSO2512G-SYNTHETIC-LCD-PLACEHOLDER-NOT-FOR-RELEASE; T1=v10_firmware/out/ci_source_only
+  for b in v10_app lcd_bringup; do grep -aq "$SENT" "$T1/$b.bin" && ok "$b.bin carries the synthetic-build sentinel" || bad "$b.bin lacks the synthetic-build sentinel"; done
+  o=$(python3 -I v10_firmware/tools/make_app_image.py verify "$T1/v10_app.bin" 2>&1); rc=$?
+  { [ $rc -ne 0 ] && printf '%s' "$o" | grep -q SYNTHETIC; } && ok "make_app_image verify refuses the synthetic image" || bad "make_app_image verify did not refuse the synthetic image"
+  o=$(python3 -I v10_firmware/tools/make_app_image.py build "$T1/v10_app.bin" "$T1/LOCAL_ONLY_refuse_test" --local-stock-derived 2>&1); rc=$?
+  { [ $rc -ne 0 ] && printf '%s' "$o" | grep -q SYNTHETIC && [ ! -e "$T1/LOCAL_ONLY_refuse_test/app_candidate.bin" ]; } && ok "make_app_image build refuses the synthetic image and writes nothing" || bad "make_app_image build did not refuse the synthetic image"
+  python3 -I v10_firmware/tools/check_dist.py "$T1" >/dev/null 2>&1 && bad "check_dist accepted the synthetic output directory" || ok "check_dist refuses the synthetic output directory"
+  echo "BUILD CLASS: SYNTHETIC_SOURCE_ONLY (artifacts in $T1 are never release or evaluation material)"
 fi
 if has 2; then echo "== Tier 2: host regression (ASan/UBSan)"
   for t in $PLAIN; do if run "t2_$t" make -C v10_firmware "hosttest-$t" OUT=out/host; then
@@ -67,7 +76,7 @@ if has 4; then echo "== Tier 4: complete local build with PRIVATE stock input"
   fi
   if [ -n "$STOCK" ]; then rm -rf v10_firmware/out/local_full; B="STOCK_BODY=$(readlink -f "$STOCK") OUT=out/local_full XPACK_DIR=$XPACK"
     run t4_all make -C v10_firmware $B all undef undef-app stack-check && ok "complete local build (generated stock-derived tables stay git-ignored)"
-    if [ -f v10_firmware/out/local_full/v10_app.bin ]; then h=$(sha256sum v10_firmware/out/local_full/v10_app.bin | cut -d' ' -f1); echo "        v10_app.bin sha256 $h"
+    if [ -f v10_firmware/out/local_full/v10_app.bin ]; then grep -aq DSO2512G-SYNTHETIC-LCD-PLACEHOLDER-NOT-FOR-RELEASE v10_firmware/out/local_full/v10_app.bin && bad "local_full v10_app.bin contains the synthetic sentinel" || ok "local_full v10_app.bin has no synthetic-build sentinel"; h=$(sha256sum v10_firmware/out/local_full/v10_app.bin | cut -d' ' -f1); echo "        v10_app.bin sha256 $h"
       if [ -n "$EXPECT" ]; then [ "$h" = "$EXPECT" ] && ok "v10_app.bin matches expected hash" || bad "v10_app.bin hash differs from expected $EXPECT"; fi; fi
     for t in $NEEDSTOCK; do case $t in hosttest) tgt=hosttest;; *) tgt=$t;; esac
       if run "t4_$t" make -C v10_firmware $tgt $B; then ok "$tgt (stock input)"; fi; done

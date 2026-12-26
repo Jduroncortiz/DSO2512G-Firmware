@@ -77,3 +77,7 @@ secrets.*
 *.local
 local.mk
 *.local.json
+
+# Behavioural differential-test vectors (derived from the Operator's own stock body): generate locally, never commit
+v10_firmware/tests/vectors/*
+!v10_firmware/tests/vectors/README.md

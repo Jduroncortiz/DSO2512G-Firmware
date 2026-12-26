@@ -15,12 +15,15 @@ def sh(cmd, **kw):
     r = subprocess.run(cmd, capture_output=True, text=True, **kw)
     return r
 def sha(p): return hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()
+SYNTHETIC_SENTINEL = b"DSO2512G-SYNTHETIC-LCD-PLACEHOLDER-NOT-FOR-RELEASE"   # see tools/make_stub_lcd_init.py
 def build(out, body, extra=None):
+    if os.environ.get("LCD_INIT_SEQ"): sys.exit("refusing: LCD_INIT_SEQ is set in the environment; candidates must use the table generated from the stock body")
     shutil.rmtree(ROOT / out, ignore_errors=True)
     cmd = ["make", "-j4", "-C", str(ROOT), "OUT=" + out, "STOCK_BODY=" + str(body)] + (["EXTRA_CFLAGS=" + extra] if extra else []) + ["all", "undef-app", "stack-check"]
     r = sh(cmd)
     if r.returncode or "no undefined symbols" not in r.stdout or "-> OK" not in r.stdout:
         sys.exit("build failed (%s):\n%s\n%s" % (out, r.stdout[-1500:], r.stderr[-1500:]))
+    if SYNTHETIC_SENTINEL in (ROOT / out / "v10_app.bin").read_bytes(): sys.exit("refusing: build %s contains the SYNTHETIC placeholder LCD table (never a candidate)" % out)
     st = [l for l in r.stdout.splitlines() if "main bound" in l][-1]
     return st
 def main():

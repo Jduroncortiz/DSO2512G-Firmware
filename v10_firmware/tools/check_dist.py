@@ -7,7 +7,7 @@ Usage: check_dist.py [DIR]      (default: git ls-files of the repository contain
 Paths are normalised before any rule is applied (backslashes -> '/', leading './' and duplicate separators removed, matching is case-insensitive).
 There are NO directory-wide exemptions. The only exceptions are PINNED entries: a file is exempt only if its normalised path AND its SHA-256 both match exactly."""
 import sys, subprocess, os, re, hashlib, tempfile
-BAD = [r'stock_derived/generated/', r'(^|/)LOCAL_ONLY', r'\.(bin|elf|dis|hex|img|dump)$', r'(^|/)app_candidate', r'body\.bin', r'(^|/)app_image[^/]*\.bin$']
+BAD = [r'stock_derived/generated/', r'(^|/)LOCAL_ONLY', r'\.(bin|elf|dis|hex|img|dump)$', r'(^|/)app_candidate', r'body\.bin', r'(^|/)app_image[^/]*\.bin$', r'SYNTHETIC_BUILD_NOT_FOR_RELEASE']
 PINNED = {   # exact path -> SHA-256; justification beside each entry
     'manifests/r8_1/gen3_append.bin': 'ef810aaa0df8051290b44a92277433dd910f68de2d1306970ce63b30a939d21a',            # frozen R8.1 payload (7,296 B), compiled from this project's own source; approved provenance
     'v10_firmware/tests/vectors/cal_default_model.bin': 'b7ca5d44237bc0ff26d787cbb7d94a96c06dd3446069d51c4f2a44a4cbe08b64',   # 144 B R12 differential-test vector: the default front-end calibration model (36 identical words), not a table, not per-unit data
@@ -47,6 +47,7 @@ def selftest():
         for n in ('arm_build/out/x.bin', 'v10_firmware/tests/vectors/other.bin', 'a/b/LOCAL_ONLY_x/c.txt', 'stock_derived/generated/t.c', 'manifests/r8_1/gen3_append.bin', 'v10_firmware/tests/vectors/cal_default_model.bin', 'copy/manifests/r8_1/gen3_append.bin'):
             expect('refused: ' + n, n in bad)
         expect('allowed: ok/readme.md', 'ok/readme.md' not in bad)
+        expect('synthetic-build marker refused', check(['x/out/SYNTHETIC_BUILD_NOT_FOR_RELEASE.txt'], d) == ['x/out/SYNTHETIC_BUILD_NOT_FOR_RELEASE.txt'])
         expect('windows separators refused', check(['arm_build\\out\\y.bin', '.\\vectors\\z.BIN'], d) == ['arm_build/out/y.bin', 'vectors/z.BIN'])
         expect('upper-case extension refused', check(['x/Y.ELF'], d) == ['x/Y.ELF'])
     with tempfile.TemporaryDirectory() as d:    # genuine pinned content is accepted only at the exact path

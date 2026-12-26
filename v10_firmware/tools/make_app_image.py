@@ -11,6 +11,8 @@ import sys, os, struct, hashlib, json, subprocess
 HDR = 0x20; MAX_IMAGE = 0x140000          # primary slot 0x030000..0x170000 (secondary slot starts at 0x170000); stock image is 0x9E400
 LOAD = 0x80000000; DRAM = 0x02000000; STOCK_FIELD_0C = 3   # u32 at +0x0C: ignored by boot0 (stock value 3)
 BANNER = "NOT HARDWARE VALIDATED / NOT AUTHORIZED FOR INSTALLATION"
+SYNTHETIC_SENTINEL = b"DSO2512G-SYNTHETIC-LCD-PLACEHOLDER-NOT-FOR-RELEASE"   # see tools/make_stub_lcd_init.py
+REFUSE_SYNTHETIC = "refusing: image/body was linked with the SYNTHETIC placeholder LCD table (source-only CI build); it can never be packaged or verified as a candidate"
 def header(body_len):
     return b'\xff' * 8 + b'.EXE' + struct.pack('<II', STOCK_FIELD_0C, body_len + HDR) + b'EXEC' + b'\0' * 8
 def check_header(img):
@@ -41,11 +43,14 @@ def main(a):
         body = open(a[1], 'rb').read(); img = open(a[2], 'rb').read()
         ok = header(len(body)) + body == img; print('selftest: header+body %s stock image' % ('==' if ok else '!=')); return 0 if ok else 1
     if a[0] == 'verify':
-        img = open(a[1], 'rb').read(); e = check_header(img)
+        img = open(a[1], 'rb').read()
+        if SYNTHETIC_SENTINEL in img: print(REFUSE_SYNTHETIC); return 3
+        e = check_header(img)
         if '--body' in a and img[HDR:] != open(a[a.index('--body') + 1], 'rb').read(): e.append('body differs')
         print('\n'.join(e) if e else 'verify OK (%d bytes) -- ' % len(img) + BANNER); return 1 if e else 0
     if '--local-stock-derived' not in a: print('refusing: pass --local-stock-derived (the body embeds stock-derived tables; output is local-only)'); return 2
     body = open(a[1], 'rb').read(); out = a[2]
+    if SYNTHETIC_SENTINEL in body: print(REFUSE_SYNTHETIC); return 3
     if 'LOCAL_ONLY' not in os.path.basename(os.path.abspath(out)): print('refusing: OUTDIR name must contain LOCAL_ONLY'); return 2
     body += b'\0' * (-len(body) % 4); img = header(len(body)) + body; errs = check_header(img); extra = {}
     if '--elf' in a:
