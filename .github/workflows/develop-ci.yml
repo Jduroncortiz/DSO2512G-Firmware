@@ -1,7 +1,7 @@
 name: Development verification (public, no private inputs)
 
 # Runs on the cumulative development line only. It never needs, downloads or produces proprietary firmware or stock-derived tables:
-#   tier 1 source-only compile (synthetic placeholder LCD table, images NOT equivalent), tier 2 host regression, tier 3 distribution policy.
+#   tier 1 source-only compile + build-dependency regression + synthetic-build refusal checks (synthetic placeholder LCD table, images NOT equivalent), tier 2 host regression (vector-based tests are SKIPPED, not passed), tier 3 distribution policy + release-checksum selftest.
 # Tier 4 (complete local build with the Operator's own stock body) and tier 5 (physical qualification) are NEVER run here.
 # The frozen R8.1 checksum verification is a different workflow (ci.yml / verification/verify_package.sh) and applies to main and the R8.1 tag only.
 on:
@@ -42,7 +42,18 @@ jobs:
           tar -xzf /tmp/xpack.tar.gz -C "$HOME/armtc"
           rm -f /tmp/xpack.tar.gz
       - name: Development verification, tiers 1-3
-        run: bash verification/verify_development.sh --xpack "$HOME/armtc/xpack-arm-none-eabi-gcc-14.2.1-1.1" --tiers 1,2,3
+        shell: bash   # explicit shell enables pipefail, so a failing verification fails the step even though its output is piped to tee
+        run: bash verification/verify_development.sh --xpack "$HOME/armtc/xpack-arm-none-eabi-gcc-14.2.1-1.1" --tiers 1,2,3 2>&1 | tee "$RUNNER_TEMP/verify_development.txt"
+      - name: Record passed and skipped tiers in the run summary
+        if: always()
+        run: |
+          {
+            echo '### Development verification (public CI: tiers 1-3 only)'
+            echo 'Tier 4 (private stock input) and tier 5 (physical qualification) are never run here. Skipped items are NOT passes.'
+            echo '```'
+            grep -E '^(== Tier|ok |FAILED|SKIPPED|tiers executed|summary|VERIFY-DEV)' "$RUNNER_TEMP/verify_development.txt" || echo 'no verification output'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload logs on failure
         if: failure()
         uses: actions/upload-artifact@v4
