@@ -68,8 +68,8 @@ structure changes until then. It complements `docs/WORKSPACE_LAYOUT.md`.
 ## 8. Releases and checksums
 
 * A release is cut from `develop` on a `release/<tag>` branch, merged to `main` by PR, and tagged.
-* Each release carries its **own** manifest (proposed path `manifests/releases/<tag>/SHA256SUMS`) generated at that
-  release; historical manifests (R8.1 `SHA256SUMS` + `verification/verify_package.sh`) are never regenerated.
+* Each release carries its **own** manifest generated at that release from the exact tagged revision with `verification/release_checksums.py generate --rev <tag> --out <name>` (see `verification/README.md`); the name `SHA256SUMS` is reserved for the frozen R8.1 record, whose file and
+  `verification/verify_package.sh` are never regenerated.
 * `ci.yml` (frozen R8.1 verification) applies only to the R8.1 tree/tag; `develop-ci.yml` covers development.
 * Hardware-evaluation candidates are built locally from private inputs, hashed, recorded in the private workspace, and
-  never published. Source-only CI artifacts are classified `SYNTHETIC_SOURCE_ONLY` and refused by the packaging tools.
+  never published. Images linked with the synthetic LCD placeholder (source-only CI, `v10_firmware/out/ci_source_only`) are classified `SYNTHETIC_SOURCE_ONLY`; `make_app_image.py`, the `make_eval_candidate.py` guard, `check_dist.py` (by name and by binary content) and `release_checksums.py generate` refuse them. Other packaging paths are not covered by this statement.
