@@ -40,3 +40,6 @@ Never publish or attach your flash read or the resulting images: they contain pr
 ## Unit-specific data (never shared)
 
 The flash holds a 11-byte lock block at 0xF000 bound to the flash chip's unique ID, calibration at 0x2B1000, settings at 0x2B0000 and records/tables at 0x2F2000+. Treat any full flash read as private. The tools in this package only read files you give them.
+
+## Other PCB revisions
+Other revisions (for example V10.1-III) are **not** assumed to be equivalent to V10.1.1-III. A community compatibility report is registered as COMPAT-01 in `docs/COMMUNITY_RESEARCH_BACKLOG.md` and `docs/HARDWARE_QUALIFICATION_MATRIX.md`; it is not validated.

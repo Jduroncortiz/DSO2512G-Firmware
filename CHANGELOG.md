@@ -1,5 +1,13 @@
 # Changelog (technical, user-visible)
 
+> **Experimental firmware. Not physically validated and not intended for general installation. Hardware evaluation must follow the documented backup, recovery qualification and controlled commissioning procedures.**
+
+## develop (unreleased; cumulative native development line, NOT a release)
+* Reconciled with the public `main` (R8.1 + MIT licence + CI) by a merge commit; no firmware source changed in the reconciliation.
+* Verification split: frozen R8.1 checksum verification (`verification/verify_package.sh`, valid only for the R8.1 tree/tag) is separate from development verification (`verification/verify_development.sh`, CI `develop-ci.yml`): source-only compile, host regression, distribution check, optional local complete build with private stock input; physical qualification remains manual.
+* Added `docs/WORKSPACE_LAYOUT.md` (branch governance, private workspace layout) and `docs/COMMUNITY_RESEARCH_BACKLOG.md` (CAL-01, COMPAT-01, COMMUNITY-01 — community reports, not validated).
+* Frozen R8.1 `SHA256SUMS` is a historical record and is intentionally NOT regenerated for development changes.
+
 ## V10-R22 (branch `v10-r22`, unreleased, private, experimental)
 * Native AUTO setup: stock dispatcher `0x8000577C`, vertical stages `0x80008568`/`0x80008F6C` and CH-B timebase stage `0x80008D90` reconstructed (Unicorn-equal, 3000 cases) and integrated as a bounded non-blocking state machine on the native transport; local key 0x0A / long press 0x8A, cancel 0x0F; read-only `#AUTO?`, `#AUTO` denied; roll worker CH-B gate `s[0x78]`; FPGA regs 0x12/0x14/0x18/0x19 classified (read-only). Not physically validated.
 
