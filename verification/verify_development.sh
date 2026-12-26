@@ -44,6 +44,7 @@ if has 1; then echo "== Tier 1: source-only compilation (synthetic placeholder L
   rm -rf v10_firmware/out/ci_source_only; mkdir -p v10_firmware/out/ci_source_only
   python3 -I v10_firmware/tools/make_stub_lcd_init.py v10_firmware/out/ci_source_only/lcd_init_seq_stub.c || bad "stub table"
   S="LCD_INIT_SEQ=out/ci_source_only/lcd_init_seq_stub.c OUT=out/ci_source_only XPACK_DIR=$XPACK"
+  run t1_build_deps_arm bash verification/test_build_deps_arm.sh "$XPACK" && { passmark "$LOGDIR/t1_build_deps_arm.log" && ok "arm_build g3 build-dependency regression (headers, flags, linker scripts; incremental == clean)" || bad "arm_build dependency regression: exit 0 but no PASS marker"; }
   run t1_v10_bringup make -C v10_firmware $S lcd_bringup undef && ok "v10 lcd_bringup compiles and links; no undefined symbols"
   run t1_v10_app make -C v10_firmware $S v10_app undef-app && ok "v10_app compiles and links; no undefined symbols"
   run t1_stack make -C v10_firmware $S stack-check && ok "v10_app stack bound within budget"
