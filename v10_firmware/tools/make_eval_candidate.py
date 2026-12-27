@@ -16,6 +16,11 @@ def sh(cmd, **kw):
     return r
 def sha(p): return hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()
 SYNTHETIC_SENTINEL = b"DSO2512G-SYNTHETIC-LCD-PLACEHOLDER-NOT-FOR-RELEASE"   # see tools/make_stub_lcd_init.py
+REFUSE_SYNTHETIC_EXIT = 3   # policy rejection (distinct from build failures, which exit 1)
+def refuse_if_synthetic(path, label):
+    """Policy: an image linked with the synthetic placeholder LCD table can never become an evaluation candidate. Prints the policy message and exits 3."""
+    if SYNTHETIC_SENTINEL in pathlib.Path(path).read_bytes():
+        print("refusing: build %s contains the SYNTHETIC placeholder LCD table (never a candidate)" % label, file=sys.stderr); sys.exit(REFUSE_SYNTHETIC_EXIT)
 def build(out, body, extra=None):
     if os.environ.get("LCD_INIT_SEQ"): sys.exit("refusing: LCD_INIT_SEQ is set in the environment; candidates must use the table generated from the stock body")
     shutil.rmtree(ROOT / out, ignore_errors=True)
@@ -23,7 +28,7 @@ def build(out, body, extra=None):
     r = sh(cmd)
     if r.returncode or "no undefined symbols" not in r.stdout or "-> OK" not in r.stdout:
         sys.exit("build failed (%s):\n%s\n%s" % (out, r.stdout[-1500:], r.stderr[-1500:]))
-    if SYNTHETIC_SENTINEL in (ROOT / out / "v10_app.bin").read_bytes(): sys.exit("refusing: build %s contains the SYNTHETIC placeholder LCD table (never a candidate)" % out)
+    refuse_if_synthetic(ROOT / out / "v10_app.bin", out)
     st = [l for l in r.stdout.splitlines() if "main bound" in l][-1]
     return st
 def main():
@@ -60,4 +65,4 @@ def main():
     (out / "README_LOCAL_ONLY.txt").write_text(BANNER + "\n\nThis directory contains binaries built with locally extracted stock-derived resources (LCD init sequence, generator ROM table, interpolation table B). It must never be published or redistributed.\nSee docs/V10_NATIVE_EVALUATION_PLAN.md for the staged procedure; no stage here authorizes installation.\n")
     for d in ("out/repro1", "out/repro2", "out/repro_diag"): shutil.rmtree(ROOT / d, ignore_errors=True)
     print("OK", out); print(json.dumps({k: m[k] for k in ("app", "candidate", "diag_app", "diag_candidate", "stack_static_bound", "reproducible_two_clean_builds")}, indent=1))
-main()
+if __name__ == "__main__": main()
