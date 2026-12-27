@@ -19,6 +19,18 @@ int main(void)
         CK(m.vmin_uv == mn * (int64_t)st && m.vmax_uv == mx * (int64_t)st && m.pp_uv == (int64_t)(mx - mn) * (int64_t)st);
         CK(fabs((double)m.avg_uv - mean * st) <= st + 1 && fabs((double)m.rms_uv - rms * st) <= st + 1 && fabs((double)m.acrms_uv - ac * st) <= 1.5 * st + 1);
     }
+    for (int t = 0; t < 3000; t++) {                                   /* FW-DEV-01: position-referred nominal vs double reference (V = step*code - pos) */
+        uint32_t n = 1 + (uint32_t)rand() % 600; int32_t mn = 128, mx = -128, sum = 0; uint64_t sq = 0; double fs = 0, fq = 0;
+        for (uint32_t i = 0; i < n; i++) { int32_t v = (int32_t)(rand() % 256) - 128; if (t % 3 == 1) v = (rand() % 2) ? 90 : -90; sum += v; sq += (uint64_t)(int64_t)(v * v); if (v < mn) mn = v; if (v > mx) mx = v; fs += v; fq += (double)v * v; }
+        { int32_t vd = VT[rand() % 14]; int64_t lim = vd < 100000 ? 800000LL / (100000 / vd) : 800000LL * (vd / 100000), pos = (rand() % (2 * 25 + 1) - 25) * (vd / 25) * (lim / (vd / 25) / 25 ? 1 : 1);
+          struct meas_nom m, m0; double st = vd / 25, mean = fs / n, rms;
+          if (t % 5 == 0) pos = 0;
+          rms = sqrt(fq / n * st * st - 2.0 * pos * st * mean + (double)pos * pos);
+          CK(meas_nominal_pos(mn, mx, sum, sq, n, vd, pos, &m) == 0 && meas_nominal(mn, mx, sum, sq, n, vd, &m0) == 0);
+          CK(m.vmin_uv == m0.vmin_uv - pos && m.vmax_uv == m0.vmax_uv - pos && m.avg_uv == m0.avg_uv - pos && m.pp_uv == m0.pp_uv && m.acrms_uv == m0.acrms_uv);
+          CK(fabs((double)m.rms_uv - rms) <= st + 2.0);
+          if (pos == 0) CK(m.rms_uv == m0.rms_uv); } }
+    { struct meas_nom m; CK(meas_nominal_pos(0, 0, 0, 0, 1, 500, 100000001LL, &m) < 0); }
     { struct meas_nom m; CK(meas_nominal(0, 0, 0, 0, 1, 500, &m) == 0 && m.pp_uv == 0); CK(meas_nominal(0, 0, 0, 1, 0, 500, &m) < 0 && meas_nominal(0, 0, 0, 1, 1, 0, &m) < 0); }
     for (int t = 0; t < 600; t++) {                                    /* period/duty vs known synthetic waves */
         double P = 8 + (rand() % 2000) / 10.0, duty = 0.1 + (rand() % 80) / 100.0, ph = (rand() % 1000) / 1000.0 * P; uint8_t d[1500]; uint32_t n = 1500; int sq = rand() % 2;
