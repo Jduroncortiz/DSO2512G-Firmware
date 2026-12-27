@@ -234,15 +234,16 @@ int main(void)
       a.img[0] = 1; a.zoom_valid = 1;
       CK(app_view_zoom_window(&a, &l0, &r0) == 0 && l0 == 135 && r0 == 165);
       rr = app_ctl_adjust(&a, CTL_ZPAN, 1); u = 0; for (int k = 7; k >= 0; k--) u = u << 8 | a.img[0x148 + k]; off = (int64_t)u;
-      CK(rr == 0 && off == 1000000 && a.zoom_valid == 0);                                                    /* one zoom division (1 us) = 1,000,000 ps, second view marked stale */
-      CK(app_view_zoom_window(&a, &l1, &r1) == 0 && l1 == l0 + 2 && r1 == r0 + 2);                           /* indicator follows: 1 us at 10 us/div = 2.5 -> 2 columns (integer arithmetic of the stock indicator) */
-      for (int i = 0; i < 53; i++) rr = app_ctl_adjust(&a, CTL_ZPAN, 1);
+      CK(rr == 0 && off == 100000 && a.zoom_valid == 0);                                                     /* stock step: one tenth of a zoom division (1 us) = 100,000 ps, second view marked stale */
+      for (int i = 0; i < 9; i++) rr = app_ctl_adjust(&a, CTL_ZPAN, 1);
+      CK(app_view_zoom_window(&a, &l1, &r1) == 0 && l1 == l0 + 2 && r1 == r0 + 2);                           /* indicator follows: ten steps = 1 us at 10 us/div = 2.5 -> 2 columns (integer arithmetic of the stock indicator) */
+      for (int i = 0; i < 530; i++) rr = app_ctl_adjust(&a, CTL_ZPAN, 1);
       u = 0; for (int k = 7; k >= 0; k--) u = u << 8 | a.img[0x148 + k]; off = (int64_t)u;
       CK(rr == 0 && off == 54000000);                                                                        /* (10000-1000) ns * 6000 = clamp */
       memcpy(before, a.img, sizeof before);
       CK(app_ctl_adjust(&a, CTL_ZPAN, 1) == APP_ERR_CTL_LIMIT && !memcmp(before, a.img, sizeof before));     /* at the clamp: LIMIT, image untouched */
       CK(app_ctl_adjust(&a, CTL_ZPAN, -1) == 0);
-      for (int i = 0; i < 200; i++) rr = app_ctl_adjust(&a, CTL_ZPAN, -1);
+      for (int i = 0; i < 1200; i++) rr = app_ctl_adjust(&a, CTL_ZPAN, -1);
       u = 0; for (int k = 7; k >= 0; k--) u = u << 8 | a.img[0x148 + k]; off = (int64_t)u;
       CK(rr == APP_ERR_CTL_LIMIT && off == -54000000);                                                       /* symmetric */
       { uint8_t t8[ACQ_SET_IMG]; memcpy(t8, a.img, sizeof t8); t8[0x145] = 1; t8[0x144] = 9;

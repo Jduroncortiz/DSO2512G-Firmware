@@ -6,3 +6,10 @@ Consolidated documents (this directory): `HARDWARE_ARCHITECTURE`, `FLASH_LAYOUT`
 
 `recovery/` — operator procedures prepared for non-destructive hardware sessions (not authorization to program).
 `maps/` — CSV additions to the function map (JSON maps are in `reconstructed_firmware/maps/`). `single_investigation/` — SINGLE-acquisition study (static analysis).
+
+## FW-DEV-01 (native firmware completeness)
+- `FW_DEV_01_COVERAGE_MATRIX.md` — stock vs native function coverage (offline status only)
+- `FW_DEV_01_CALIBRATION_INVESTIGATION.md` — CAL-01 static investigation
+- `FW_EMULATOR_HARDWARE_INTERFACE.md` — hardware interface reference for the separate emulator project
+- `FW_DEV_01_V9_V10_ARCHITECTURE.md` — V9/V10 comparative architecture
+- `FW_DEV_01_ROADMAP.md`, `FW_DEV_01_HANDOFF.md` — roadmap and technical handoff

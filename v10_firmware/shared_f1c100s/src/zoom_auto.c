@@ -46,7 +46,7 @@ int zoom_pan(uint8_t *s, uint64_t main_tb, int dir)
     if (!s || (dir != 1 && dir != -1) || !s[0x145] || s[0x144] > 35u || main_tb == 0) return ZOOM_PAN_NA;
     tbz = zoom_auto_tb_ns(s[0x144]);
     if (main_tb <= tbz || main_tb > 500000000000ull) return ZOOM_PAN_NA;                      /* the zoom window must be narrower than the main span */
-    lim = (int64_t)(main_tb - tbz) * 6000; step = (int64_t)tbz * 1000;                          /* ps; window half-width is 6 zoom divisions, the main half-span 6 main divisions */
+    lim = (int64_t)(main_tb - tbz) * 6000; step = (int64_t)tbz * (s[0x140] == 1 ? 40 : 100);       /* ps; stock key handler 0x800145B8: tbz*1000/10 (tbz*1000/25 while s[0x140]==1); clamp half-span (main-zoom)*6000 */
     for (int i = 7; i >= 0; i--) u = u << 8 | s[0x148 + i];
     cur = (int64_t)u;
     if ((dir > 0 && cur >= lim) || (dir < 0 && cur <= -lim)) return ZOOM_PAN_LIMIT;

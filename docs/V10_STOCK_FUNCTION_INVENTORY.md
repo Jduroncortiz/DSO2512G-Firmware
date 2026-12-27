@@ -154,3 +154,12 @@ This table classifies the instrument functions investigated so far. It is **not*
 | Not yet investigated | stock calibration/service menus beyond those read, firmware-update paths, settings save, language/UI options not reached by the key map |
 
 Known deviations from stock: no persistent settings save; saved records viewable only over USB; generator output disabled at start; AUTO is local only; native views are functional re-implementations; measurement values are nominal ADC-input-referred with unverified calibration; shutdown requests are recorded but not executed; the native main view does not act on key 9 (stock toggles `s[0x130]` under conditions; **correction of the R24 report row**, which stated that native key 9 toggles it).
+
+
+## FW-DEV-01 update (branch `feature/fw-dev-01-functional-completeness`)
+
+| Item | Result |
+|---|---|
+| `s[0x148]` zoom offset | consumer identified: derivation `0x800070F8` zoom pass (`X1 = tb*6000 + s[0x20] - s[0x148]`, ps) sets the ring start `s[0x30]`; zoom entry zeroes it; indicator `0x8002217C` reads it. Writer found by static read: key handler `0x800145B8` (logical keys 6/8; step `tbz*1000/10` ps, `/25` when `s[0x140]==1`; the same handler moves `s[0x20]` (RUN) / `s[0x28]` (STOP) when zoom is off); physical keys unresolved. Native: `zoom_pan` / `CTL_ZPAN` / `#ZPAN` (native control, RUN only). |
+| Native fallback voltage readout | was referred to screen centre; now ground-referred like the stock engine (`meas_nominal_pos`). |
+| Full matrix | `FW_DEV_01_COVERAGE_MATRIX.md` (supersedes the per-round tables for overview purposes; the tables above remain the evidence trail). |

@@ -8,7 +8,7 @@ identification the tool exits with an error. NOT validated against hardware (off
   dso_pc.py --port PORT discover         identify the device (#VER / #CAPS)
   dso_pc.py --port PORT status|set|meas [A|B]
   dso_pc.py --port PORT wav3 out.csv     export the latest snapshot (raw 8-bit samples, offset-binary codes)
-  dso_pc.py --port PORT cmd "#TB,+"      one remote-configuration command (RUN STOP SINGLE TB CHSEL CHMODE RANGE POS CPL TRIG HPOS PROBE)
+  dso_pc.py --port PORT cmd "#TB,+"      one remote-configuration command (RUN STOP SINGLE TB CHSEL CHMODE RANGE POS CPL TRIG HPOS ZPAN PROBE)
   dso_pc.py --port PORT wav2 [1|2] out.csv   display rows (WAV2,1 = main view, WAV2,2 = zoom second view): row codes 0..255 of the DISPLAY record, NOT ADC samples
   dso_pc.py --port PORT freq|auto|gen|boot   read-only status queries (#FREQ? raw counter values, UNIT=UNKNOWN; #AUTO?; #GEN? status only; startup milestones from #STATUS)
   dso_pc.py --port PORT rec [N|close]    read-only saved-record browser (#REC? / #REC,N / #REC,CLOSE): metadata only, stored records are never live captures
@@ -19,7 +19,7 @@ sample bytes (0x80 = offset zero); no volts are computed here because the voltag
 import argparse, csv, sys, time
 
 NATIVE_ID = "#OK,V10-NATIVE"
-REMOTE = {"#RUN", "#STOP", "#SINGLE", "#TB", "#CHSEL", "#CHMODE", "#RANGE", "#POS", "#CPL", "#TRIG", "#HPOS", "#PROBE"}
+REMOTE = {"#RUN", "#STOP", "#SINGLE", "#TB", "#CHSEL", "#CHMODE", "#RANGE", "#POS", "#CPL", "#TRIG", "#HPOS", "#ZPAN", "#PROBE"}
 BOOT_BITS = ["ENTRY", "CLOCK", "MMU", "MEM", "LCD", "FPGA_XPORT", "FPGA_LINK", "FE_READY", "ACQ_READY", "USB", "LOOP", "FAULT", "USB_FAIL", "NOR_FAIL"]
 SNAP_COLS = 300
 

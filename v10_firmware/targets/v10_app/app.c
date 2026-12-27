@@ -395,7 +395,7 @@ int app_ctl_adjust(struct app *a, unsigned item, int dir)
     case CTL_A_PROBE: case CTL_B_PROBE: {                                                            /* stock keys 0x42/0x43: s[0x75]/s[0xB5] cycle 0->1->2->0 (1X/10X/100X); stock consumers are display formatters only (no FPGA/trigger/engine use found): RAM write, no re-derivation */
         unsigned o = item == CTL_A_PROBE ? 0x75u : 0xB5u; if (item == CTL_B_PROBE && s[2] != 1) { r = APP_ERR_GATED; break; }
         s[o] = (uint8_t)(s[o] >= 2 ? 0 : s[o] + 1); return 0; }
-    case CTL_H_POS: {                                                                                  /* INDEPENDENT: no stock key writes s[0x20] except resets; units ps (derive: P1 = tb*6000), stock stop/run clamp +-6 divisions */
+    case CTL_H_POS: {                                                                                  /* stock logical keys 6/8 (handler 0x800145B8): RUN writes s[0x20] by tb*1000/10 ps (equal to the native step), STOP writes s[0x28] (not implemented natively); physical keys unresolved; units ps (derive: P1 = tb*6000), clamp +-6 divisions */
         uint64_t tb = (uint64_t)g64s(s, 0x18); int64_t U = (int64_t)(tb * 6000u), cur = g64s(s, 0x20) + (int64_t)dir * (int64_t)(tb * 100u);
         if (cur > U || cur < -U) { r = APP_ERR_CTL_LIMIT; break; } p64s(s, 0x20, cur); break; }
     case CTL_ZPAN: {                                                                                   /* FW-DEV-01: native control of the stock zoom offset s[0x148] (see zoom_auto.h); RUN only: the zoom view is rebuilt from the FPGA ring at each completed capture, a stopped re-read is not established */
