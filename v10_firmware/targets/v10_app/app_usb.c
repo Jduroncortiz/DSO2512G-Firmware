@@ -37,6 +37,16 @@ void app_usb_info(void *ctx, struct dso_info *o)
 {
     struct app_usb *u = (struct app_usb *)ctx; const struct app *a = u->app; const uint8_t *im = a->img;
     uint8_t *p = (uint8_t *)o; for (unsigned i = 0; i < sizeof *o; i++) p[i] = 0;
+    { const struct app_dsp *d = &a->dsp; struct dso_dsp *q = &o->dsp; const uint32_t cur = a->ses.rec.valid && a->wf_valid && a->wf_epoch == a->set_epoch;
+      q->cap_valid = (uint8_t)cur; q->cap_id = a->ses.rec.seq;
+      q->math_en = d->math_en; q->math_op = d->math_op; q->math_scale = d->math_scale; q->math_pos = d->math_pos; q->math_status = d->math_status; q->math_id = d->math_id; q->math_n = d->math_n;
+      q->math_current = (uint8_t)(cur && d->math_id == a->ses.rec.seq && d->stamp_epoch == a->set_epoch); q->math_clip = d->math_clip; q->math_div0 = d->math_div0; q->math_near = d->math_near; q->math_range = d->math_range;
+      q->math_min = d->math_min; q->math_max = d->math_max; q->math_per_div = app_math_per_div(a);
+      q->fft_en = d->fft_en; q->fft_ch = d->fft_ch; q->fft_size = d->fft_size; q->fft_win = d->fft_win; q->fft_dc = d->fft_dc; q->fft_status = d->fft_status; q->fft_tim = d->fft.tim_status; q->fft_n = d->fft.n;
+      q->fft_current = (uint8_t)(cur && d->fft.capture_id == a->ses.rec.seq); q->fft_freq_valid = d->fft.freq_valid; q->fft_cal = d->fft.calibrated; q->peak_bin = d->fft.peak_bin; q->peak_frac16 = d->fft.peak_frac16;
+      q->fft_id = d->fft.capture_id; q->clip_lo = d->fft.clip_lo; q->clip_hi = d->fft.clip_hi; q->peak_amp_q8 = d->fft.peak_amp_q8; q->fft_runs = d->fft_runs; q->peak_amp_uv = dsp_q8_to_uv(d->fft.peak_amp_q8, d->fft_vdiv_uv);
+      q->period_ps = d->fft.period_ps; q->peak_f_mhz = d->fft.peak_f_mhz; q->bin_hz_x1000 = d->fft.bin_hz_x1000; }
+    o->nav_avail = (uint8_t)app_nav_state(a);
     o->boot_ms = a->boot_ms; o->key_last = a->key_last; o->pk_req = a->pk_req; o->pk_short = a->pk_short; o->pk_long = a->pk_long; o->bat_valid = a->pw.valid; o->bat_raw = a->pw.raw; o->bat_bar = a->pw.bar; o->bat_low = a->pw.low; o->autooff_due = a->pw.autooff_due; o->idle_s = a->pw.idle_s;
     o->a_probe = im[0x75]; o->b_probe = im[0xB5];
     o->gen_en = a->gen.cfg.enable; o->gen_type = a->gen.cfg.type; o->gen_fault = a->gen.fault; o->gen_out = a->gen.out_state; o->gen_freq01 = a->gen.cfg.freq01; o->gen_duty = a->gen.cfg.duty; o->gen_amp = a->gen.cfg.amp;

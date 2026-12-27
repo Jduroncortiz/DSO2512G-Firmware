@@ -31,7 +31,7 @@ refuses() { local name="$1" want_rc="$2" pat="$3"; shift 3; local o rc; o=$("$@"
 # success needs exit status 0 AND a marker: 'ALL ... PASS' or '<n> checks, 0 failures' (and no non-zero failure count)
 passmark() { grep -Eq 'PASS$|, 0 failures' "$1" && ! grep -Eq ', [1-9][0-9]* failures' "$1"; }
 # test targets, by input requirement (derived from v10_firmware/Makefile and the test sources)
-PLAIN="r14meas r16 r19-life r21-app r22-app r24-rec r25-nav"
+PLAIN="r14meas r16 r19-life r21-app r22-app r24-rec r25-nav dsp wfdiff"
 VECTOR="r9 r10 r12 r13 r13wf r14key r15key r15meas r17 r18 r19 r20-zoomauto r21-roll r22-auto"
 NEEDSTOCK="hosttest hosttest-r5 hosttest-r13app hosttest-r23-app hosttest-r23-interp hosttest-r23-pwrkey hosttest-r24-norm hosttest-r24-freq"
 if { has 1 || has 4; }; then

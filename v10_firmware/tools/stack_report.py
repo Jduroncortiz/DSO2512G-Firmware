@@ -39,14 +39,22 @@ taken = set()
 for off in range(0, len(img) - 3, 4):
     w = struct.unpack_from('<I', img, off)[0]
     if w in by_addr: taken.add(by_addr[w])
-memo, onstack, cycles = {}, set(), set()
+memo, onstack, cycles = {}, set(), set(); nxt = {}
 def depth(n):
     if n in memo: return memo[n]
     if n in onstack: cycles.add(n); return 0
     onstack.add(n); best = 0
-    for c in calls.get(n, ()): best = max(best, depth(c))
+    bc = None
+    for c in calls.get(n, ()):
+        d = depth(c)
+        if d > best or bc is None: best, bc = d, c
+    nxt[n] = bc
     onstack.discard(n); memo[n] = fr(n) + best; return memo[n]
-ind = max([depth(n) for n in taken] or [0])
+ind = max([depth(n) for n in taken] or [0]); indroot = max(taken, key=depth) if taken else None
+def path(n):
+    o = []
+    while n and n not in o: o.append('%s=%d' % (n, fr(n))); n = nxt.get(n)
+    return ' > '.join(o)
 def total(n):
     d = depth(n)
     # add the indirect bound once if the chain contains an indirect call site (conservative: any reachable one)
@@ -63,6 +71,7 @@ for r in roots:
     if r in funcs:
         t, h = total(r); print('%-18s %6d B%s' % (r, t, '  (+indirect bound %d)' % ind if h else '')); worst = max(worst, t if r == 'main' else 0)
 big = sorted(((fr(n), n) for n in funcs), reverse=True)[:8]
+print('PATH main: ' + path('main')); print('PATH worst indirect target: ' + path(indroot))
 print('largest frames:', ', '.join('%s=%d' % (n, b) for b, n in big))
 if cycles: print('CYCLES (possible recursion): ' + ' '.join(sorted(cycles)))
 print('address-taken functions considered for indirect calls:', len(taken))

@@ -46,19 +46,19 @@ int wf_cols_from_maxmin(const struct wf_win *w, const uint8_t *p0, const uint8_t
 }
 void wf_rows(const struct wf_win *w, struct wf_rec *r)
 {
-    uint8_t tmx[WF_COLS], tmn[WF_COLS]; unsigned x; uint8_t prev_hi = 0xFF, prev_lo = 0;   /* r6 / r5 of the stock routine */
+    unsigned x; uint8_t prev_hi = 0xFF, prev_lo = 0;   /* r6 / r5 of the stock routine */
     if (wf_valid_window(w)) return;
     if ((unsigned)w->last - w->first >= 50u) {                                                    /* 0x8001237C */
-        for (x = w->first; x <= w->last; x++) { tmx[x] = r->rmax[x]; tmn[x] = r->rmin[x]; }
+        int pmx = r->rmax[w->first], pmn = r->rmin[w->first];                                      /* FW-DEV-03: the stock pass reads the ORIGINAL neighbours; x-1 is carried in locals and x+1 is still unmodified, so the two 320-byte copies are not needed (stack -640 B, identical results) */
         for (x = w->first + 1u; (int)x <= (int)w->last - 1; x++) {
-            int mx = tmx[x], mn = tmn[x], p, nx;
-            if (mx - mn >= 15) continue;
-            p = tmx[x - 1]; nx = tmx[x + 1];
+            int mx = r->rmax[x], mn = r->rmin[x], p, nx, omx = mx, omn = mn;
+            if (mx - mn >= 15) { pmx = omx; pmn = omn; continue; }
+            p = pmx; nx = r->rmax[x + 1];
             if (mx > p && nx < mx && (unsigned)(nx - p + 9) < 19u && mx - p < 25 && mx - nx < 25) mx = (p + nx) >> 1;
-            p = tmn[x - 1]; nx = tmn[x + 1];
+            p = pmn; nx = r->rmin[x + 1];
             if (mn < p && mn < nx && (unsigned)(nx - p + 9) < 19u && p - mn < 25 && nx - mn < 25) mn = (p + nx) >> 1;
             if (mx == mn) { if (mx < 255) mx++; } else if (mx < mn) mx = mn;
-            r->rmax[x] = (uint8_t)mx; r->rmin[x] = (uint8_t)mn;
+            r->rmax[x] = (uint8_t)mx; r->rmin[x] = (uint8_t)mn; pmx = omx; pmn = omn;
         }
     }
     r->stat_max = 0; r->stat_min = 0xFF;                                                          /* 0x8001204C */

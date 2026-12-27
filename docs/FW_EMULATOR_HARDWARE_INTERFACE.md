@@ -169,3 +169,28 @@ If no capture ever completes the firmware stays in `LOOP`, draws the "no wavefor
 Not established and therefore **refused** by the firmware (the emulator need not support them for these features): stopped navigation with the resampled path (`s[0xEF]!=0`), the normal-sample source (`s[0xF4]==1`), roll mode, and Limit mode.
 
 Stock evidence for the stopped-state behaviour: the stock main loop (`0x80015800–0x80015A60`) calls the worker `0x8001747C` at timer cadence regardless of RUN/STOP and reads the FPGA ring from `s[0x44]−s[0x30]` via `0x8000F7DC`; the read primitive never writes START/ARM. Key handler `0x8001425C` (keys 6/8) was exercised in Unicorn on 1500 random settings images (script `tests/emu_diff_r25_hpos.py`, private vectors stay local): horizontal position 333/333 and zoom pan 793/793 equal.
+
+## 14. FW-DEV-03 additions: retained captures, math channels, FFT (contracts for EMU-03)
+
+**Rule unchanged: the emulator adapts to the firmware; no firmware bypass exists or will be added.** FW-DEV-03 is available as a local firmware target (build from branch `feature/fw-dev-03-dsp-and-retained-captures` with the local stock body); evidence is requested only once EMU-03 completes acquisition cycles.
+
+### 14.1 Hardware interface impact
+| Feature | FPGA / SPI / LCD behaviour | Minimum model capability |
+|---|---|---|
+| Math channels, FFT, timing contract (`dsp.c`, `app_dsp.c`) | **No FPGA/SPI traffic at all.** Pure integer arithmetic on the CPU-side raw samples of a completed capture (`ses.buf[0/1]`). | an emulator that completes one acquisition (START/FORCE → reg 0x0F bit 0, LATCH → bit 1, burst read of `count` bytes per channel) is sufficient |
+| Retained capture after STOP | After STOP the firmware performs **no** START (0x40) / ARM (reg 6) and no capture burst; its idle loop still writes regs 1 and 2 (service writes, 2 per step in the host model, purpose not further analysed) and, with the max/min ring path, only the re-read passes of stopped navigation (writes to regs 2, 3, 0x0B, 0x0C, command 0x10, poll bit 1, burst) when H POS / zoom pan is used | the ring read-back path must exist; STOP alone causes no START/ARM and no sample burst (idle service writes to regs 1/2 remain) |
+| Spectrum / math drawing | Same LCD bit-bang path as the trace panel: more `lcd_fill_rect`/vline/glyph windows per frame (spectrum ≈ 300 vlines + ≈ 12 text lines; math trace ≤ 300 vlines + 1 label) | LCD model must tolerate ≈ 2× the panel pixel writes of a plain trace frame |
+
+### 14.2 Acquisition metadata the DSP relies on (what the model's data must make consistent)
+`capture identity` = session counter `rec.seq` (increments per completed capture); `count` bytes per channel (≤ 3000); `param` = read decimation (reg 0x16 ← param−1; `param==1` ⇒ undecimated); flags `partial`, `roll`, `interp` (all 0 for a plain raw capture); rate word `s[0xD0]` (Hz, inferred) in the settings image; per-channel vdiv/position/probe words; both channels read in the same cycle (`chmode==1`) with equal `count`. A model that delivers different channel lengths, a changing `count` mid-capture, or a rate unrelated to its sample clock will make the firmware **refuse** math (`DM_ERR_LEN/TIMING`) or report no frequency axis — that is correct behaviour, not a firmware defect.
+
+### 14.3 DSP result metadata (USB, read-only)
+`#MATH?` and `#FFT?` report `CAP` (current capture), `RESULT_ID` (capture the result was computed for), `CURRENT`, status tokens (`OK`, `ABSENT`, `ID`, `LEN`, `TIMING`, `VDIV`, `OP`, `NODATA`, `SIZE`), timing token (`NOMINAL`, `UNSCALED`, `BASIS`, `PARTIAL`, `ROLL`, `RATE`, `NODATA`), `FREQ=NOMINAL|NA`, `BASIS=RAW`, `ENVELOPE=NEVER`, `CAL=NONE`. Units: `UV`, `MV2`, `MILLIRATIO`, `PEAK_AMP_Q8` (1/256 code), `BIN_MHZ`/`PEAK_MHZ` (milli-Hz). `#CUR?` additionally reports `NAVAIL=` (why stopped navigation is or is not available).
+
+### 14.4 Evidence requested from EMU-03 (real screenshots + execution evidence, no mock-ups)
+1. Math channel trace for each of `A+B, A−B, B−A, A×B, A÷B` (and a divide-by-zero gap) with the label `M <op> <scale>/DIV`.
+2. Spectrum view: rect and Hann, 256/512/1024, the dominant marker, axis labels; the `BIN k (NO FREQ)` case for a decimated capture and the nominal-frequency case for `param==1`; the error state (e.g. channel B off).
+3. Cursors (V, T, V+T) on the retained capture and enhanced measurements (`#MEASX,A|B`).
+4. Retained-capture navigation: RUN → STOP → `#MEASX`, `#MATH?`, `#FFT?` return the same `CAP`/`RESULT_ID` before and after STOP; H POS / zoom pan while stopped; an FPGA write log showing **no START/ARM and no sample burst** while stopped without navigation (only the regs 1/2 service writes) and only the documented read passes with navigation; `NAVAIL=` for resampled / normal-sample / roll.
+5. A frame-timing trace (emulated instruction or time counts per frame with math and FFT enabled).
+Not claimed: any physical result. Layout overlaps found by the model are to be reported as defects only with the screenshot and the exact coordinates, as in EMU-02.

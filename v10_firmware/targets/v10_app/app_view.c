@@ -81,11 +81,71 @@ static int draw_cursor_text(const struct app *a, const struct lcd_backend *b)
     *o = 0; if (m[0] && (r = gfx_text(b, PX + 4, y + 9, m, 1, 0xFFFF, 0x0000)) < 0) return r;
     return 0;
 }
+/* FW-DEV-03 math trace: computed pointwise from the retained RAW record, drawn at 20 px/div around the panel centre (own scale, independent of the channel display rows). Display-only decimation
+ * (one sample per column); the FFT and the summaries always use every sample. A column whose result is invalid (division by zero) is left out, never interpolated. */
+static int draw_math(const struct app *a, const struct lcd_backend *b)
+{
+    const struct app_dsp *d = &a->dsp; struct dsp_chan ca, cb; char t[40], *o = t; int r, st, py = 0, have = 0;
+    const unsigned first = (unsigned)(a->img[0xE0] | a->img[0xE1] << 8), last = (unsigned)(a->img[0xE2] | a->img[0xE3] << 8);
+    if (!d->math_en) return 0;
+    o = cat(o, "M "); o = cat(o, dsp_op_name((enum dsp_op)d->math_op)); o = cat(o, " ");
+    if (!(st = app_dsp_chan(a, 0, &ca)) && !(st = app_dsp_chan(a, 1, &cb))) st = dsp_math_check(&ca, &cb);
+    if (st) { o = cat(o, app_dsp_status_txt(st)); *o = 0; return gfx_text(b, PX + 4, PY + PH - 32, t, 1, 0xFD20, 0x0000) < 0 ? -1 : 0; }
+    { int64_t pd = app_math_per_div(a); unsigned cols = last >= first && last < WF_COLS ? last - first + 1u : 0u, x; const int cy = PY + PH / 2 - d->math_pos * 10;
+      for (x = 0; x < cols; x++) {
+          int64_t v; unsigned fl = 0; uint32_t i = (uint32_t)((uint64_t)x * ca.n / cols); int y;
+          if (dsp_math_value((enum dsp_op)d->math_op, &ca, &cb, i, &v, &fl) || (fl & DMF_DIV0)) { have = 0; continue; }
+          { int64_t yy = (int64_t)cy - v * 20 / pd; y = yy < PY + 1 ? PY + 1 : yy > PY + PH - 2 ? PY + PH - 2 : (int)yy; }
+          if (have) { int y0 = py < y ? py : y, y1 = py < y ? y : py; if ((r = gfx_vline(b, PX + (int)(first + x), y0, y1 - y0 + 1, 0xF81F))) return r; }
+          else if ((r = gfx_pixel(b, PX + (int)(first + x), y, 0xF81F))) return r;
+          py = y; have = 1;
+      }
+      if (pd) { if (d->math_op == DOP_MUL) { o = u32s(o, (uint32_t)pd); o = cat(o, "MV2"); } else if (d->math_op == DOP_DIV) { o = u32s(o, (uint32_t)pd); o = cat(o, "MR"); } else o = volt_txt(o, pd); o = cat(o, "/DIV"); } }
+    if (d->math_id == a->ses.rec.seq && d->math_status == DM_OK) { if (d->math_clip) o = cat(o, " CLIP"); if (d->math_div0) o = cat(o, " DIV0"); if (d->math_range) o = cat(o, " RNG"); }
+    *o = 0; return gfx_text(b, PX + 4, PY + PH - 32, t, 1, 0xF81F, 0x0000) < 0 ? -1 : 0;
+}
+/* FW-DEV-03 dedicated spectrum view (replaces the trace panel: 300 px = 128/256/512 bins, max-hold per column). Amplitude axis dBFS of the NOMINAL amplitude (full scale = 128 codes), 90 dB over the plot. */
+static int draw_fft(const struct app *a, const struct lcd_backend *b)
+{
+    const struct app_dsp *d = &a->dsp; const struct dsp_fft_res *f = &d->fft; char t[64], *o = t; int r, ok;
+    const int top = PY + 20, bot = PY + PH - 12, hp = bot - top;
+    if ((r = lcd_fill_rect(b, PX, PY, PW, PH, 0x0000)) || (r = gfx_rect(b, PX - 1, PY - 1, PW + 2, PH + 2, 0x7BEF))) return r;
+    o = cat(o, "FFT CH"); o = cat(o, d->fft_ch ? "B " : "A "); o = u32s(o, 256u << d->fft_size); o = cat(o, d->fft_win ? " HANN " : " RECT "); o = cat(o, d->fft_dc ? "NODC" : "DC"); *o = 0;
+    if ((r = gfx_text(b, PX + 4, PY + 2, t, 1, 0x07FF, 0x0000)) < 0) return r;
+    ok = d->fft_status == DF_OK && f->n && f->status == DF_OK;
+    if (!ok) { o = t; o = cat(o, "FFT: "); o = cat(o, app_dsp_status_txt(d->fft_status ? d->fft_status : DF_ERR_NODATA)); *o = 0; return gfx_text(b, PX + 4, PY + PH / 2, t, 1, 0xFD20, 0x0000) < 0 ? -1 : 0; }
+    {   const unsigned K = f->n / 2u; unsigned c; const int32_t full = dsp_db_q4(32768u);
+        for (c = 1; c < 5; c++) if ((r = gfx_hline(b, PX + 1, top + (int)(c * 20u * (unsigned)hp / 90u), PW - 2, 0x2104))) return r;      /* 20 dB steps below 0 dBFS */
+        for (c = 0; c < PW; c++) {
+            unsigned k0 = c * K / PW, k1 = (c + 1u) * K / PW, k, m = 0; int32_t db; int h;
+            if (k1 <= k0) k1 = k0 + 1u;
+            for (k = k0; k < k1 && k <= K; k++) if (f->mag[k] > m) m = f->mag[k];
+            if (!m) continue;
+            db = dsp_db_q4((f->win ? 4u : 2u) * m) - full;                                                       /* dBFS (1/16 dB), <= ~+6 dB for DC */
+            h = (int)(((int64_t)(db + 1445) * hp) / 1445); if (h > hp) h = hp; if (h < 1) h = 1;
+            if ((r = gfx_vline(b, PX + (int)c, bot - h, h, k0 == 0 ? 0x7BEF : 0x07E0))) return r;
+        }
+        if (f->peak_amp_q8) { int pc = (int)((unsigned)f->peak_bin * PW / K); if ((r = gfx_vline(b, PX + pc, top - 4, 4, 0xF800))) return r; }       /* dominant-frequency marker (non-DC) */
+    }
+    o = t; o = cat(o, "PK ");
+    if (f->freq_valid) { char u[20]; meas_fmt_mhz(u, (int64_t)f->peak_f_mhz); o = cat(o, u); o = cat(o, " NOM"); } else { o = cat(o, "BIN "); o = u32s(o, f->peak_bin); o = cat(o, " (NO FREQ)"); }
+    o = cat(o, " "); { int64_t uv = dsp_q8_to_uv(f->peak_amp_q8, d->fft_vdiv_uv); o = volt_txt(o, uv); o = cat(o, "~"); }
+    if (f->capture_id != a->ses.rec.seq) o = cat(o, " OLD");
+    if (f->clip_lo + f->clip_hi) o = cat(o, " CLIP");
+    *o = 0; if ((r = gfx_text(b, PX + 4, PY + 10, t, 1, 0xFFFF, 0x0000)) < 0) return r;
+    { char u[20], *q = t; unsigned l;                                                                           /* frequency axis labels: 0, fs/4, fs/2 (nominal) or bin indices */
+      if ((r = gfx_text(b, PX + 2, bot + 3, f->freq_valid ? "0" : "BIN 0", 1, 0xFFFF, 0x0000)) < 0) return r;
+      if (f->freq_valid) { l = meas_fmt_mhz(u, (int64_t)(f->bin_hz_x1000 * (f->n / 4u))); (void)l; q = cat(q, u); *q = 0; if ((r = gfx_text(b, PX + 118, bot + 3, t, 1, 0xFFFF, 0x0000)) < 0) return r;
+          meas_fmt_mhz(u, (int64_t)(f->bin_hz_x1000 * (f->n / 2u))); q = t; q = cat(q, u); *q = 0; if ((r = gfx_text(b, PX + PW - 6 * (int)(q - t) - 2, bot + 3, t, 1, 0xFFFF, 0x0000)) < 0) return r; }
+      else { q = cat(q, "BIN "); q = u32s(q, f->n / 2u); *q = 0; if ((r = gfx_text(b, PX + PW - 6 * (int)(q - t) - 2, bot + 3, t, 1, 0xFFFF, 0x0000)) < 0) return r; } }
+    return gfx_text(b, PX + 214, PY + 2, "0DBFS TOP", 1, 0x7BEF, 0x0000) < 0 ? -1 : 0;
+}
 static int draw_wave(const struct app *a, const struct lcd_backend *b)
 {
     int r; static const uint16_t colv[2] = { 0xFFE0, 0x07FF }, cold[2] = { 0x7BEF, 0x4A69 }, colz[2] = { 0xAFE5, 0x7FFF }; const uint16_t *col = a->wf_epoch == a->set_epoch ? colv : cold;   /* retained (stale-settings) traces are dimmed */
     const unsigned first = (unsigned)(a->img[0xE0] | a->img[0xE1] << 8), last = (unsigned)(a->img[0xE2] | a->img[0xE3] << 8);
     const int zoom = a->img[0x145] != 0 && a->zoom_valid && a->zoom_epoch == a->set_epoch && a->wf_valid;
+    if (a->dsp.fft_en) return draw_fft(a, b);                                                          /* FW-DEV-03: dedicated spectrum view (raw retained record only) */
     if (!a->wf_valid) {
         if ((r = draw_panel(b, PY, PH, &a->wfa, &a->wfb, 0, 1, 0, col))) return r;
         return gfx_text(b, PX + 8, PY + 8, a->wf_err == APP_ERR_LIMIT ? "LIMIT: NO WAVEFORM" : a->wf_err ? "NO VALID WAVEFORM" : "WAITING FOR TRIGGER", 1, 0xFD20, 0x0000) < 0 ? -1 : 0;
@@ -100,7 +160,7 @@ static int draw_wave(const struct app *a, const struct lcd_backend *b)
         return gfx_text(b, PX + 4, PY + h + 10, "ZOOM", 1, 0xAFE5, 0x0000) < 0 ? -1 : 0;
     }
     if ((r = draw_panel(b, PY, PH, &a->wfa, &a->wfb, a->img[2] != 0, first, last, col))) return r;
-    if ((r = draw_cursors(a, b, PY, PH)) || (r = draw_cursor_text(a, b))) return r;
+    if ((r = draw_cursors(a, b, PY, PH)) || (r = draw_cursor_text(a, b)) || (r = draw_math(a, b))) return r;
     if (a->img[0x145]) { if ((r = gfx_text(b, PX + 4, PY + PH - 22, a->zoom_err ? "ZOOM: NO SECOND VIEW" : "ZOOM: WAITING FOR CAPTURE", 1, 0xFD20, 0x0000)) < 0) return r; }
     { /* trigger marker (INFERENCE I): the capture starts s[0x30] samples before the trigger (acq_ring_start = head - tail), so the trigger sits at column tail/fm */
         uint32_t q, tail = (uint32_t)a->img[0x30] | (uint32_t)a->img[0x31] << 8 | (uint32_t)a->img[0x32] << 16 | (uint32_t)a->img[0x33] << 24, fm = (uint32_t)a->img[0xE4] | (uint32_t)a->img[0xE5] << 8 | (uint32_t)a->img[0xE6] << 16 | (uint32_t)a->img[0xE7] << 24;
@@ -110,10 +170,11 @@ static int draw_wave(const struct app *a, const struct lcd_backend *b)
 }
 static int draw_menu(const struct app *a, const struct lcd_backend *b)
 {
-    static const char *const nm[CTL_COUNT] = { "RUN/STOP", "TIMEBASE", "CHANNELS", "A RANGE", "A POS", "A CPL", "B RANGE", "B POS", "B CPL", "SINGLE", "SEL CH", "TRG SRC", "TRG MODE", "TRG SLOPE", "LVL MODE", "H POS*", "A PROBE", "B PROBE", "Z PAN*", "CUR SHOW", "CUR SEL", "CUR MOVE", "CUR CH" };
+    static const char *const nm[CTL_COUNT] = { "RUN/STOP", "TIMEBASE", "CHANNELS", "A RANGE", "A POS", "A CPL", "B RANGE", "B POS", "B CPL", "SINGLE", "SEL CH", "TRG SRC", "TRG MODE", "TRG SLOPE", "LVL MODE", "H POS*", "A PROBE", "B PROBE", "Z PAN*", "CUR SHOW", "CUR SEL", "CUR MOVE", "CUR CH", "MATH", "M OP", "M SCALE", "M POS", "FFT", "FFT CH", "FFT SIZE", "FFT WIN", "FFT DC" };
     char m[40], *o; int r; const uint8_t *s = a->img;
-    if ((r = lcd_fill_rect(b, PX + 150, PY + 2, 148, 9 * CTL_COUNT + 4, 0x0000))) return r;
-    for (unsigned i = 0; i < CTL_COUNT; i++) {
+    const unsigned rows = CTL_COUNT < 17u ? CTL_COUNT : 17u, top = a->menu_item < 8u || CTL_COUNT <= rows ? 0u : (a->menu_item - 8u + rows > CTL_COUNT ? CTL_COUNT - rows : a->menu_item - 8u);   /* FW-DEV-03: 32 items do not fit the panel: scrolling window of 17 rows around the selection */
+    if ((r = lcd_fill_rect(b, PX + 150, PY + 2, 148, 9 * (int)rows + 4, 0x0000))) return r;
+    for (unsigned i = top; i < top + rows; i++) {
         o = m; o = cat(o, i == a->menu_item ? ">" : " "); o = cat(o, nm[i]); o = cat(o, " ");
         switch (i) {
         case CTL_RUNSTOP: o = cat(o, s[0] == 2 ? "SGL" : s[0] ? "RUN" : "STOP"); break;
@@ -136,10 +197,19 @@ static int draw_menu(const struct app *a, const struct lcd_backend *b)
         case CTL_CUR_SEL: o = cat(o, a->cur.vis ? (a->cur.sel == CUR_V1 ? "V1" : a->cur.sel == CUR_V2 ? "V2" : a->cur.sel == CUR_T1 ? "T1" : "T2") : "-"); break;
         case CTL_CUR_MOVE: if (!a->cur.vis) { o = cat(o, "-"); break; } o = u32s(o, a->cur.sel < 2 ? a->cur.v[a->cur.sel] : a->cur.t[a->cur.sel - 2u]); break;
         case CTL_CUR_CH: o = cat(o, a->cur.ch ? "B" : "A"); break;
+        case CTL_MATH_EN: o = cat(o, a->dsp.math_en ? "ON" : a->img[2] == 1 ? "OFF" : "OFF (A+B)"); break;
+        case CTL_MATH_OP: o = cat(o, dsp_op_name((enum dsp_op)a->dsp.math_op)); break;
+        case CTL_MATH_SCALE: { int64_t pd = app_math_per_div(a); if (a->dsp.math_op == DOP_MUL) { o = u32s(o, (uint32_t)pd); o = cat(o, "MV2"); } else if (a->dsp.math_op == DOP_DIV) { o = u32s(o, (uint32_t)pd); o = cat(o, "MR"); } else o = volt_txt(o, pd); break; }
+        case CTL_MATH_POS: o = s32s(o, a->dsp.math_pos); o = cat(o, "/2DIV"); break;
+        case CTL_FFT_EN: o = cat(o, a->dsp.fft_en ? "ON" : "OFF"); break;
+        case CTL_FFT_CH: o = cat(o, a->dsp.fft_ch ? "B" : "A"); break;
+        case CTL_FFT_SIZE: o = u32s(o, 256u << a->dsp.fft_size); break;
+        case CTL_FFT_WIN: o = cat(o, a->dsp.fft_win ? "HANN" : "RECT"); break;
+        case CTL_FFT_DC: o = cat(o, a->dsp.fft_dc ? "REMOVE" : "KEEP"); break;
         default: { int64_t h = 0; for (int k = 7; k >= 0; k--) h = (int64_t)((uint64_t)h << 8 | s[0x20 + k]); o = s32s(o, (int32_t)(h / 1000)); o = cat(o, "ns"); break; }
         }
         *o = 0;
-        if ((r = gfx_text(b, PX + 152, PY + 4 + (int)i * 9, m, 1, i == a->menu_item ? 0xFFE0 : 0xFFFF, 0x0000)) < 0) return r;
+        if ((r = gfx_text(b, PX + 152, PY + 4 + (int)(i - top) * 9, m, 1, i == a->menu_item ? 0xFFE0 : 0xFFFF, 0x0000)) < 0) return r;
     }
     return 0;
 }

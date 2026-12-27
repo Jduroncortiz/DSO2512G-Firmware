@@ -1,3 +1,4 @@
+#include "dsp.h"
 #include "dso_proto.h"
 #include "meas_if.h"
 enum { K_NONE = 0, K_TEXT, K_WAV3, K_WAV2 };
@@ -132,6 +133,8 @@ static void cmd_cur(struct dso_proto *p)
     p->ops->info(p->ops->ctx, &in);
     ws(&o, "#OK,CUR,VIS="); ws(&o, vn[in.cur.vis & 3u]); ws(&o, ",CH="); wc(&o, in.cur.ch ? 'B' : 'A'); ws(&o, ",SEL="); ws(&o, sn[in.cur.sel & 3u]);
     wk(&o, ",V1=", in.cur.v[0]); wk(&o, ",V2=", in.cur.v[1]); wk(&o, ",T1=", in.cur.t[0]); wk(&o, ",T2=", in.cur.t[1]);
+    { static const char *const nn[8] = { "YES", "LIVE", "NODATA", "STALE", "RESAMPLED", "NORMALSAMPLE", "ROLL", "LIMIT" }; ws(&o, ",NAVAIL="); ws(&o, nn[in.nav_avail & 7u]); }
+    { static const char *const nn[8] = { "YES", "LIVE", "NODATA", "STALE", "RESAMPLED", "NORMALSAMPLE", "ROLL", "LIMIT" }; ws(&o, ",NAVAIL="); ws(&o, nn[in.nav_avail & 7u]); }
     wk(&o, ",NAV=", in.nav_gen); wki(&o, ",SPOS_PS=", in.spos_ps);
     ws(&o, ",BASIS=DISPLAY,SCALE=NOMINAL,REF=ADC,TREF=SCREENCENTRE");
     if (!in.cg_ok || cursor_eval(&in.cur, &in.cg, &q)) { ws(&o, ",V=NA,T=NA\n"); text_done(p, &o); return; }
@@ -139,6 +142,34 @@ static void cmd_cur(struct dso_proto *p)
     if (q.v_ok) { wki(&o, ",V1_UV=", q.v_in_uv[0]); wki(&o, ",V2_UV=", q.v_in_uv[1]); wki(&o, ",DV_UV=", q.dv_in_uv); } else ws(&o, ",V=NA");
     if (q.t_ok) { wki(&o, ",T1_PS=", q.t_ps[0]); wki(&o, ",T2_PS=", q.t_ps[1]); wki(&o, ",DT_PS=", q.dt_ps); if (q.inv_ok) wki(&o, ",INV_MHZ=", q.inv_mhz); else ws(&o, ",INV_MHZ=NA"); ws(&o, ",TIMING=NOMINAL"); } else ws(&o, ",T=NA,TIMING=NA");
     ws(&o, "\n"); text_done(p, &o);
+}
+static void cmd_math(struct dso_proto *p)
+{
+    struct dso_info in; struct w o = { p->buf, p->buf + DSO_BUF, 0 }; const struct dso_dsp *d;
+    static const char *const on[DOP_COUNT] = { "ADD", "SUB12", "SUB21", "MUL", "DIV" }, *const un[DOP_COUNT] = { "UV", "UV", "UV", "MV2", "MILLIRATIO" };
+    p->ops->info(p->ops->ctx, &in); d = &in.dsp; if (d->math_op >= DOP_COUNT) { reply(p, "#ERR\n"); return; }
+    ws(&o, "#OK,MATH,EN="); wc(&o, d->math_en ? '1' : '0'); ws(&o, ",OP="); ws(&o, on[d->math_op]); ws(&o, ",UNIT="); ws(&o, un[d->math_op]);
+    ws(&o, ",STATUS="); ws(&o, d->math_en ? dsp_err_name(d->math_status) : "OFF"); wk(&o, ",CAP=", d->cap_valid ? d->cap_id : 0u); wk(&o, ",CAPVALID=", d->cap_valid);
+    wk(&o, ",SCALE_IDX=", d->math_scale); wki(&o, ",PER_DIV=", d->math_per_div); wki(&o, ",POS_HALFDIV=", d->math_pos);
+    if (d->math_en && d->math_status == 0 && d->math_current) {
+        wk(&o, ",RESULT_ID=", d->math_id); wk(&o, ",N=", d->math_n); wki(&o, ",MIN=", d->math_min); wki(&o, ",MAX=", d->math_max);
+        wk(&o, ",CLIP=", d->math_clip); wk(&o, ",DIV0=", d->math_div0); wk(&o, ",DIVNEAR=", d->math_near); wk(&o, ",RANGE=", d->math_range);
+    } else ws(&o, ",RESULT=NA");
+    ws(&o, ",BASIS=RAW,REF=TIP,TIMING=NOMINAL,SCALE=NOMINAL,ENVELOPE=NEVER\n"); text_done(p, &o);
+}
+static void cmd_fft(struct dso_proto *p)
+{
+    struct dso_info in; struct w o = { p->buf, p->buf + DSO_BUF, 0 }; const struct dso_dsp *d;
+    p->ops->info(p->ops->ctx, &in); d = &in.dsp;
+    ws(&o, "#OK,FFT,EN="); wc(&o, d->fft_en ? '1' : '0'); ws(&o, ",CH="); wc(&o, d->fft_ch ? 'B' : 'A'); wk(&o, ",SIZE=", 256u << (d->fft_size & 3u)); ws(&o, ",WIN="); ws(&o, d->fft_win ? "HANN" : "RECT");
+    ws(&o, ",DC="); ws(&o, d->fft_dc ? "REMOVE" : "KEEP"); ws(&o, ",STATUS="); ws(&o, d->fft_en ? dsp_err_name(d->fft_status) : "OFF"); wk(&o, ",CAP=", d->cap_valid ? d->cap_id : 0u); wk(&o, ",CAPVALID=", d->cap_valid);
+    if (d->fft_en && d->fft_status == 0 && d->fft_n) {
+        wk(&o, ",RESULT_ID=", d->fft_id); wk(&o, ",CURRENT=", d->fft_current); wk(&o, ",N=", d->fft_n); wk(&o, ",CLIP_LO=", d->clip_lo); wk(&o, ",CLIP_HI=", d->clip_hi);
+        wk(&o, ",PEAK_BIN=", d->peak_bin); wki(&o, ",PEAK_FRAC16=", d->peak_frac16); wk(&o, ",PEAK_AMP_Q8=", d->peak_amp_q8); wki(&o, ",PEAK_AMP_UV=", d->peak_amp_uv); wk(&o, ",RUNS=", d->fft_runs);
+        if (d->fft_freq_valid) { ws(&o, ",FREQ=NOMINAL"); wki(&o, ",PERIOD_PS=", (int64_t)d->period_ps); wki(&o, ",BIN_MHZ=", (int64_t)d->bin_hz_x1000); wki(&o, ",PEAK_MHZ=", (int64_t)d->peak_f_mhz); }
+        else { ws(&o, ",FREQ=NA,TIM="); ws(&o, dsp_tim_name(d->fft_tim)); }
+    } else ws(&o, ",RESULT=NA");
+    ws(&o, ",BASIS=RAW,AMP=NOMINAL,CAL=NONE,WINDOW_GAIN=CORRECTED,ENVELOPE=NEVER\n"); text_done(p, &o);
 }
 static void cmd_measx(struct dso_proto *p, const char *a1)
 {
@@ -229,7 +260,7 @@ static void handle(struct dso_proto *p, char *l)
     if (*c == ',') { *c = 0; a1 = c + 1; for (c = a1; *c && *c != ','; c++) { } if (*c == ',') { *c = 0; a2 = c + 1; } }
     p->n_cmd++;
     if (eq(l, "#VER") && !a1) { reply(p, "#OK,V10-NATIVE R25 PROTO=2 EXPERIMENTAL\n"); return; }          /* distinct from the modified-stock string "V2.0.5-III G3-USB-0.2 EXPERIMENTAL" */
-    if (eq(l, "#CAPS") && !a1) { reply(p, "#OK,CAPS,PROTO=2,FW=V10-NATIVE-R25,CMDS=VER|CAPS|STATUS|FREQ?|REC?|REC|AUTO?|SET?|MEAS|WAV2|WAV3|FREEZE|UNFREEZE|KEY|RUN|STOP|SINGLE|TB|CHSEL|CHMODE|RANGE|POS|CPL|TRIG|HPOS|ZPAN|CUR?|MEASX,WAV3=1,WAV2=1,ROLL=WAV2|MEAS,ROLLRAW=0,ENC=U8OFF128,MAXCNT=3000,ZOOM2=WAV2:2,INTERPRAW=0,FREQ=RAW-READONLY,REC=READONLY,GEN=STATUS-ONLY,DENIED=KEY|GEN|AUTO,UNSUPPORTED=MODE|MEM|FLASH|FPGA|CAL|RAWROLL\n"); return; }
+    if (eq(l, "#CAPS") && !a1) { reply(p, "#OK,CAPS,PROTO=2,FW=V10-NATIVE-R25,CMDS=VER|CAPS|STATUS|FREQ?|REC?|REC|AUTO?|SET?|MEAS|WAV2|WAV3|FREEZE|UNFREEZE|KEY|RUN|STOP|SINGLE|TB|CHSEL|CHMODE|RANGE|POS|CPL|TRIG|HPOS|ZPAN|CUR?|MEASX|MATH?|FFT?,WAV3=1,WAV2=1,ROLL=WAV2|MEAS,ROLLRAW=0,ENC=U8OFF128,MAXCNT=3000,ZOOM2=WAV2:2,INTERPRAW=0,FREQ=RAW-READONLY,REC=READONLY,GEN=STATUS-ONLY,DENIED=KEY|GEN|AUTO,UNSUPPORTED=MODE|MEM|FLASH|FPGA|CAL|RAWROLL\n"); return; }
     if (eq(l, "#STATUS") && !a1) { cmd_status(p); return; }
     if (eq(l, "#AUTO?") && !a1) { cmd_auto(p); return; }
     if (eq(l, "#AUTO")) { reply(p, "#ERR,DENIED\n"); return; }          /* R22: AUTO is local-key only */
@@ -242,6 +273,8 @@ static void handle(struct dso_proto *p, char *l)
     if (eq(l, "#MEAS") && !a2) { cmd_meas(p, a1); return; }
     if (eq(l, "#MEASX") && !a2) { cmd_measx(p, a1); return; }
     if (eq(l, "#CUR?") && !a1) { cmd_cur(p); return; }
+    if (eq(l, "#MATH?") && !a1) { cmd_math(p); return; }
+    if (eq(l, "#FFT?") && !a1) { cmd_fft(p); return; }
     if (eq(l, "#WAV3")) { cmd_wave3(p, a1, a2); return; }
     if (eq(l, "#WAV2")) { cmd_wave2(p, a1, a2); return; }
     if (eq(l, "#FREEZE") && !a1) { reply(p, dso_snap_freeze(p->snaps) ? "#ERR,UNAVAILABLE,NODATA\n" : "#OK\n"); return; }

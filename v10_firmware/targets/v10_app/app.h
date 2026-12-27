@@ -5,6 +5,7 @@
  * Nothing here fabricates data: displayed samples are raw FPGA bytes of the last valid capture. */
 #ifndef V10_APP_H
 #define V10_APP_H
+#include "dsp.h"
 #include "fast_interp.h"
 #include "norm_src.h"
 #include "freq_cnt.h"
@@ -41,6 +42,15 @@ enum app_phase { APP_BOOT = 0, APP_NO_CONFIG, APP_RUN, APP_FAULT };
 struct app_raw_stats { int32_t vmin, vmax, sum; uint32_t n; uint8_t valid; uint64_t sumsq; };   /* raw offset-binary codes minus 128 (CH-A buffer); no volts (calibration U). sumsq = sum (code-128)^2 (scale 1, offset 0: NATIVE, not the stock scaled accumulation) */
 /* R22 native AUTO setup (stock dispatcher 0x8000577C; see docs/V10_R22_REPORT.md). Local key only: no remote activation exists. */
 enum app_auto_state { APP_AUTO_IDLE = 0, APP_AUTO_REQUESTED, APP_AUTO_RUNNING, APP_AUTO_DONE, APP_AUTO_NO_SIGNAL, APP_AUTO_CANCELLED, APP_AUTO_TIMEOUT, APP_AUTO_FAILED, APP_AUTO_REFUSED };
+/* FW-DEV-03: math channel + FFT state. Controls are display-only (never written to the acquisition settings image). Results are computed from the RETAINED raw capture (rec.valid) under the update
+ * policy in app_dsp_update(): once per new capture identity / parameter change, at most every DSP_MIN_FRAMES frames while captures stream, never from the display envelopes. */
+#define DSP_MIN_FRAMES 8u
+struct app_dsp {
+    uint8_t math_en, math_op, math_scale, fft_en, fft_ch, fft_size, fft_win, fft_dc; int8_t math_pos;
+    uint8_t dirty; uint32_t stamp_id, stamp_epoch, stamp_par, last_frame;
+    int8_t math_status; uint32_t math_id, math_n, math_runs, math_clip, math_div0, math_near, math_range; int64_t math_min, math_max;
+    int8_t fft_status; uint32_t fft_runs, fft_vdiv_x; int32_t fft_vdiv_uv; struct dsp_fft_res fft;
+};
 struct app {
     struct acq_session ses;
     enum app_phase phase;
@@ -54,7 +64,7 @@ struct app {
     uint8_t fq_state; uint32_t fq_cnt, fq_gate, fq_polls; uint64_t fq_raw; struct wf_rec zwfa, zwfb; struct fi_work zfw; uint8_t zoom_valid, zoom_src; int zoom_err; uint32_t zoom_epoch, zoom_frames;   /* R23 zoom second view (stock builder 0x80022278, records 0x801B2F2C/0x801B33E2); src 1 envelope, 3 resampled */
     struct fi_work fw; struct fi_state fst; uint8_t fi_valid; int fi_err; uint32_t fi_epoch, fi_runs;   /* R23 fast-timebase (s[0xEF]==1): RESAMPLED display columns fw.outa/outb[0..299]; never raw samples */
     struct meas_nom nom; struct meas_td td; int td_err;   /* R14: NOMINAL (stock default scale, unvalidated) voltages and independent period/duty of the CH-A capture */
-    struct cur_state cur; uint32_t nav_gen; uint8_t nav_stale;   /* FW-DEV-02: native cursors (display-space state only); nav_gen counts stopped-view navigations of the RETAINED capture (the capture itself is never replaced), nav_stale = measurements/snapshot describe the capture window, not the navigated view */
+    struct app_dsp dsp; struct cur_state cur; uint32_t nav_gen; uint32_t ret_kept; uint8_t nav_stale;   /* FW-DEV-02: native cursors (display-space state only); nav_gen counts stopped-view navigations of the RETAINED capture (the capture itself is never replaced), nav_stale = measurements/snapshot describe the capture window, not the navigated view */
     uint8_t img[ACQ_SET_IMG];       /* settings image (R10): flash blob when valid, else stock default constants */
     struct acq_settings set;
     uint32_t clk_w;                 /* stock RAM word 0x8009E2FC (initial stock value 250,000,000) */
@@ -83,7 +93,7 @@ struct app {
 };
 /* R14 controls. Items of the INDEPENDENT (native, not the stock six-page) menu; navigation keys follow stock evidence (key 2 menu toggle = s[0x131], 0x10/0x11 item next/prev,
  * 6/8 value up/down, 9 exit). Every change is transactional: derive + validate, then commit; failure leaves the old settings untouched. */
-enum app_ctl_item { CTL_RUNSTOP, CTL_TIMEBASE, CTL_CHMODE, CTL_A_RANGE, CTL_A_POS, CTL_A_COUPLING, CTL_B_RANGE, CTL_B_POS, CTL_B_COUPLING, CTL_SINGLE, CTL_CHSEL, CTL_TRIG_SRC, CTL_TRIG_MODE, CTL_TRIG_SLOPE, CTL_LEVEL_MODE, CTL_H_POS, CTL_A_PROBE, CTL_B_PROBE, CTL_ZPAN, CTL_CUR_VIS, CTL_CUR_SEL, CTL_CUR_MOVE, CTL_CUR_CH, CTL_COUNT };
+enum app_ctl_item { CTL_RUNSTOP, CTL_TIMEBASE, CTL_CHMODE, CTL_A_RANGE, CTL_A_POS, CTL_A_COUPLING, CTL_B_RANGE, CTL_B_POS, CTL_B_COUPLING, CTL_SINGLE, CTL_CHSEL, CTL_TRIG_SRC, CTL_TRIG_MODE, CTL_TRIG_SLOPE, CTL_LEVEL_MODE, CTL_H_POS, CTL_A_PROBE, CTL_B_PROBE, CTL_ZPAN, CTL_CUR_VIS, CTL_CUR_SEL, CTL_CUR_MOVE, CTL_CUR_CH, CTL_MATH_EN, CTL_MATH_OP, CTL_MATH_SCALE, CTL_MATH_POS, CTL_FFT_EN, CTL_FFT_CH, CTL_FFT_SIZE, CTL_FFT_WIN, CTL_FFT_DC, CTL_COUNT };
 int  app_ctl_adjust(struct app *a, unsigned item, int dir);     /* dir = +1 / -1; 0 on success, else error with settings unchanged */
 int  app_gen_key(struct app *a, uint32_t ev);                  /* R17: generator page keys (stock 0x80021584 map); returns 1 when consumed */
 void app_gen_reset(struct app *a);
@@ -131,4 +141,15 @@ int  app_meas_native(const struct app *a, unsigned ch, struct meas_res *r);     
 int  app_set_mode(struct app *a, unsigned mode);                /* s[0]: 0 STOP, 1 RUN, 2 SINGLE; restarts acquisition like a settings change */
 int  app_step(struct app *a);                                  /* one bounded scheduler tick: capture when RUN, no-op in NO_CONFIG/FAULT */
 int  app_clear_fault(struct app *a);
+/* FW-DEV-03: why stopped-view navigation is or is not available for the current display source (explicit, never silent). Only NAV_OK is implemented and evidence-backed (ring max/min read-out path, Unicorn-equal key handler). */
+enum app_nav { NAV_OK = 0, NAV_LIVE, NAV_NODATA, NAV_STALE, NAV_RESAMPLED, NAV_NORMAL, NAV_ROLL, NAV_LIMIT };
+int  app_nav_state(const struct app *a);
+/* FW-DEV-03 math channels / FFT glue (app_dsp.c) */
+int  app_dsp_ctl(struct app *a, unsigned item, int dir);                                   /* display-only control; 0 or APP_ERR_* */
+void app_dsp_update(struct app *a);                                                         /* explicit update policy, called from app_step */
+int  app_dsp_chan(const struct app *a, unsigned ch, struct dsp_chan *c);                    /* raw retained capture of channel ch with timing contract; 0 or a DM_ERR code */
+int  app_math_sample(const struct app *a, uint32_t i, int64_t *v, unsigned *fl);            /* pointwise value in the unit of dsp.math_op */
+int64_t app_math_per_div(const struct app *a);                                              /* units per division for the current op/scale */
+const char *app_dsp_status_txt(int st);
+int  app_math_ready(const struct app *a);                                                   /* 1 if dsp.math_status == DM_OK and the data belongs to the displayed capture */
 #endif

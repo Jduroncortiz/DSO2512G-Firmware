@@ -195,7 +195,8 @@ static void zoom_fill_win(struct wf_win *w, const uint8_t *z, uint8_t mode)
 }
 static int build_zoom(struct app *a)
 {
-    uint8_t zi[ACQ_SET_IMG]; struct acq_derive_ram zr = a->ram; struct acq_derive_notes zn = a->notes; struct acq_settings zs; struct wf_win w; int r; const uint8_t mode = a->img[0];
+    static uint8_t zi[ACQ_SET_IMG]; static struct acq_derive_ram zr; static struct acq_derive_notes zn; static struct acq_settings zs; struct wf_win w; int r; const uint8_t mode = a->img[0];   /* FW-DEV-03: single-threaded scratch (never re-entered, never live across a call to itself) instead of ~0.6 KiB of stack */
+    zr = a->ram; zn = a->notes;
     a->zoom_valid = 0; a->zoom_err = 0; a->zoom_src = 0;
     if (a->img[0x145] == 0 || a->img[0xEF] == 2 || a->img[0xED] != 0) return 0;
     if ((uint16_t)(a->img[0xE2] | a->img[0xE3] << 8) >= FI_COLS) return 0;                      /* stock 0x8002229C: s[0xE2] >= 300 -> no second view */
@@ -240,7 +241,7 @@ static void zoom_hk_refresh(void *c, unsigned arg) { (void)arg; ((struct app *)c
 static void zoom_hk_popup(void *c) { ((struct app *)c)->popup = 1; }
 int app_zoom_key(struct app *a)
 {
-    uint8_t snap[ACQ_SET_IMG]; struct zoom_hooks h; int r;
+    static uint8_t snap[ACQ_SET_IMG]; struct zoom_hooks h; int r;   /* FW-DEV-03: static scratch (single-threaded, not re-entered) */
     if (!a || a->phase != APP_RUN || a->img[1] == 4 || a->auto_st == APP_AUTO_REQUESTED || a->auto_st == APP_AUTO_RUNNING) return APP_ERR_GATED;
     for (unsigned i = 0; i < ACQ_SET_IMG; i++) snap[i] = a->img[i];
     h.refresh = zoom_hk_refresh; h.popup_limit = zoom_hk_popup; h.ctx = a; a->auto_dirty = 0;
@@ -344,7 +345,15 @@ static int ctl_commit(struct app *a, int new_epoch, const uint8_t *simg)
     acq_settings_view(a->img, &a->set); a->set.cfg.trig_wrap = a->ram.w8; a->set.rate_from_image = 0;
     if ((r = acq_timebase_word(a->clk_w, a->set.rate_d, a->set.cfg.chb_enable, &w))) goto fail;
     if ((r = fe_offset_value(a->img, a->cal, 0, &v)) || (r = fe_offset_value(a->img, a->cal, 1, &v))) goto fail;     /* front-end values validated before anything is applied */
-    if ((r = acq_session_set_cfg(&a->ses, &a->set.cfg, a->set.scale_d0))) goto fail;
+    {   /* FW-DEV-03 retained-capture ownership: set_cfg drops rec.valid because the NEW configuration might read differently. The sample buffers and rec describe the capture that was
+         * actually read; they stay owned by that capture while (a) this change does not bump the settings epoch (RUN/STOP, SINGLE, channel select, pan: display/mode only) and (b) every field that
+         * determines the buffer contents is identical (read window, multiplier, channel layout, roll flags, scale). A later capture, fast path or fault clears rec.valid itself. */
+        struct acq_capture keep = a->ses.rec; struct acq_cfg oc = a->ses.cfg; int64_t od = a->ses.scale_d0;
+        if ((r = acq_session_set_cfg(&a->ses, &a->set.cfg, a->set.scale_d0))) goto fail;
+        const struct acq_cfg *nc = &a->ses.cfg;
+        if (!new_epoch && keep.valid && oc.chb_enable == nc->chb_enable && oc.mult_bits == nc->mult_bits && oc.win_first == nc->win_first && oc.win_last == nc->win_last &&
+            oc.flag_ed == nc->flag_ed && oc.flag_ee == nc->flag_ee && od == a->ses.scale_d0 && a->wf_valid && a->wf_epoch == a->set_epoch) { a->ses.rec = keep; a->ret_kept++; }
+    }
     a->fe_ready = 0; a->cfg_applied = 0; acq_trig_init(&a->trig); a->img[0xEC] = 0; a->st.valid = 0; a->ctl_err = 0;      /* front end re-applied before the next capture */
     if (new_epoch) a->set_epoch++;
     return 0;
@@ -403,9 +412,21 @@ static int hpos_limit(const uint8_t *s, int64_t *lim)
     if (n < 100u || n > 0xFFFFFFu || rate == 0u) return -1;                                           /* stock divides unchecked; degenerate geometry is refused natively */
     *lim = (int64_t)((n - 100u) / 2u) * (int64_t)(1000000000000ull / rate); return 0;                 /* ((s8-100)/2 samples) * (1e12/s[0xD0]) ps, Unicorn-equal */
 }
+int app_nav_state(const struct app *a)
+{
+    if (!a->wf_valid) return NAV_NODATA;
+    if (a->wf_epoch != a->set_epoch) return NAV_STALE;
+    if (a->img[0xEF] == 2) return NAV_LIMIT;
+    if (a->img[0xEF] == 1) return NAV_RESAMPLED;      /* fast-timebase display = resampled ring fetch (fast_capture): a stopped re-read would need the resampling geometry for the NEW window: not established */
+    if (a->img[0xED]) return NAV_ROLL;                /* roll window fills at the acquisition cadence: nothing to navigate */
+    if (a->img[0xF4]) return NAV_NORMAL;              /* normal-sample re-fetch needs s[0x38] derived for the new STOP position: derivation not Unicorn-verified (FW-DEV-04) */
+    if (a->wf_src != 1 || a->ses.state != ACQ_READY) return NAV_NODATA;
+    return a->img[0] ? NAV_LIVE : NAV_OK;
+}
 static int nav_stop(struct app *a, int64_t new28)
 {
-    uint8_t keep[ACQ_SET_IMG]; struct acq_settings sset = a->set; struct acq_derive_ram sram = a->ram; struct acq_derive_notes sn = a->notes; struct acq_cfg ocfg = a->ses.cfg; int r;
+    static uint8_t keep[ACQ_SET_IMG]; static struct acq_settings sset; static struct acq_derive_ram sram; static struct acq_derive_notes sn; static struct acq_cfg ocfg; int r;   /* FW-DEV-03: static scratch, valid only inside this call */
+    sset = a->set; sram = a->ram; sn = a->notes; ocfg = a->ses.cfg;
     if (a->ses.state != ACQ_READY || !a->wf_valid || a->wf_epoch != a->set_epoch || a->wf_src != 1 || a->img[0xEF] != 0 || a->img[0xF4] != 0 || a->img[0xED] != 0) return APP_ERR_GATED;
     for (unsigned i = 0; i < ACQ_SET_IMG; i++) keep[i] = a->img[i];
     p64s(a->img, 0x28, new28);
@@ -438,7 +459,7 @@ int app_ctl_adjust(struct app *a, unsigned item, int dir)
 {
     if (!a || a->phase != APP_RUN || !a->use_trig || (dir != 1 && dir != -1)) return APP_ERR_GATED;
     if (a->auto_st == APP_AUTO_REQUESTED || a->auto_st == APP_AUTO_RUNNING) return APP_ERR_AUTO_BUSY;
-    int r = 0, epoch = 1, zp = 0; uint8_t *s = a->img, old[ACQ_SET_IMG]; struct ctl_hooks hk = { hk_nop, hk_b17, hk_popup, a };
+    int r = 0, epoch = 1, zp = 0; static uint8_t old[ACQ_SET_IMG]; uint8_t *s = a->img;   /* FW-DEV-03: static rollback image (one call at a time; app_ctl_adjust is never re-entered) */ struct ctl_hooks hk = { hk_nop, hk_b17, hk_popup, a };
     for (unsigned i = 0; i < ACQ_SET_IMG; i++) old[i] = s[i];
     switch (item) {
     case CTL_RUNSTOP: { uint8_t m = s[0x131]; s[0x131] &= (uint8_t)~1u; ctl_main_key(s, 0xF, &hk); s[0x131] = m; epoch = 0; break; }   /* the stock key is ignored while the menu flag is set; the native menu item is explicit */                                    /* stock 0x80013520 key 0xF (verified equal) */
@@ -484,6 +505,7 @@ int app_ctl_adjust(struct app *a, unsigned item, int dir)
             return 0; }
         epoch = 0; zp = 1; break; }
     case CTL_CUR_VIS: case CTL_CUR_SEL: case CTL_CUR_MOVE: case CTL_CUR_CH: return cursor_ctl(a, item, dir);
+    case CTL_MATH_EN: case CTL_MATH_OP: case CTL_MATH_SCALE: case CTL_MATH_POS: case CTL_FFT_EN: case CTL_FFT_CH: case CTL_FFT_SIZE: case CTL_FFT_WIN: case CTL_FFT_DC: return app_dsp_ctl(a, item, dir);   /* FW-DEV-03: display-only, never touches the settings image */
     default: return APP_ERR_CTL_LIMIT;
     }
     if (r) { for (unsigned i = 0; i < ACQ_SET_IMG; i++) s[i] = old[i]; a->ctl_err = r; return r; }   /* a refused change leaves the image untouched (stock would clamp and show "Limit") */
@@ -513,7 +535,7 @@ static void auto_hooks(struct auto_hooks *h, struct app *a)
 }
 static void auto_end_mode(struct app *a, const uint8_t *snap)
 {
-    if (a->img[1] == 4) { uint8_t cur[ACQ_SET_IMG]; (void)snap; a->img[1] = 1; a->img[0x142] = 0; for (unsigned i = 0; i < ACQ_SET_IMG; i++) cur[i] = a->img[i]; (void)ctl_commit(a, 1, cur); }
+    if (a->img[1] == 4) { static uint8_t cur[ACQ_SET_IMG]; (void)snap; a->img[1] = 1; a->img[0x142] = 0; for (unsigned i = 0; i < ACQ_SET_IMG; i++) cur[i] = a->img[i]; (void)ctl_commit(a, 1, cur); }
 }
 static void auto_fail(struct app *a, int r, int hw)
 {
@@ -522,7 +544,7 @@ static void auto_fail(struct app *a, int r, int hw)
 }
 static void auto_step(struct app *a, uint32_t key)
 {
-    struct auto_hooks h; uint8_t snap[ACQ_SET_IMG]; struct auto_sb sb0 = a->asb; int r;
+    struct auto_hooks h; static uint8_t snap[ACQ_SET_IMG]; struct auto_sb sb0 = a->asb; int r;
     for (unsigned i = 0; i < ACQ_SET_IMG; i++) snap[i] = a->img[i];
     a->auto_dirty = 0; a->auto_ev = 0; a->auto_err = 0; auto_hooks(&h, a);
     r = auto_key(a->img, &a->asb, key, &a->zst, &h);
@@ -624,7 +646,7 @@ void app_key_event(struct app *a, uint32_t ev)
 int app_step(struct app *a)
 {
     kp_service(a); app_power_poll(a);
-    if (a->phase == APP_RUN && a->use_trig) { int r0 = step_trig(a); if (r0) { if (a->auto_st == APP_AUTO_REQUESTED || a->auto_st == APP_AUTO_RUNNING) { a->auto_st = APP_AUTO_FAILED; a->auto_err = r0; if (a->img[1] == 4) a->img[1] = 1; a->img[0x142] = 0; } return r0; } app_auto_service(a); return 0; }
+    if (a->phase == APP_RUN && a->use_trig) { int r0 = step_trig(a); if (r0) { if (a->auto_st == APP_AUTO_REQUESTED || a->auto_st == APP_AUTO_RUNNING) { a->auto_st = APP_AUTO_FAILED; a->auto_err = r0; if (a->img[1] == 4) a->img[1] = 1; a->img[0x142] = 0; } return r0; } app_auto_service(a); app_dsp_update(a); return 0; }
     if (a->phase != APP_RUN) return a->phase == APP_FAULT ? a->last_err : FPGA_OK;
     int r;
     if (!a->cfg_applied) {                       /* one-time stock apply_config sequence (0x8000F900) before the first capture */
@@ -633,7 +655,7 @@ int app_step(struct app *a)
     }
     r = acq_session_capture(&a->ses);
     if (r) { a->last_err = r; a->faults++; a->st.valid = 0; if (a->ses.state == ACQ_FAULT) a->phase = APP_FAULT; return r; }
-    a->frames++; stats(a);
+    a->frames++; stats(a); app_dsp_update(a);
     return FPGA_OK;
 }
 /* Recovery contract (R25-R1). acq_session_clear_fault() has exactly two reachable results for a non-NULL session: FPGA_OK (state was ACQ_FAULT, now ACQ_READY) and FPGA_ERR_STATE

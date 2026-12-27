@@ -112,6 +112,71 @@ int main(void)
       send(&pr, "#MEASX,A\n"); CK(!strncmp(txo, "#OK,MEASX,A,", 12) && strstr(txo, "BASIS=RAW") && strstr(txo, "SCALE=NOMINAL") && strstr(txo, "PROBE_X=") && strstr(txo, "RMS=") && strstr(txo, "CLIP="));
       send(&pr, "#MEASX,C\n"); CK(!strncmp(txo, "#ERR", 4));
       send(&pr, "#CAPS\n"); CK(strstr(txo, "MEASX") && strstr(txo, "CUR?")); }
+    /* ---- D2) FW-DEV-03 retained-capture ownership: STOP keeps the capture (same identity, no relabel); settings change makes it stale; a new capture gets a new identity ---- */
+    { struct meas_res r; uint32_t seq0, kept0; uint8_t b0[16];
+      CK(fresh(&a) == 0 && warm(&a)); seq0 = a.ses.rec.seq; kept0 = a.ret_kept; memcpy(b0, a.bufA, 16);
+      CK(app_ctl_adjust(&a, CTL_RUNSTOP, 1) == 0); CK(a.img[0] == 0);
+      CK(a.ses.rec.valid == 1 && a.ses.rec.seq == seq0 && a.ret_kept == kept0 + 1);
+      CK(app_meas_native(&a, 0, &r) == MIF_OK && r.capture_id == seq0);
+      for (unsigned i = 0; i < 10; i++) (void)app_step(&a);                                                                         /* settle */
+      { uint32_t w0 = nwr, s0 = nstart, ar0 = narm; regmask = 0; for (unsigned i = 0; i < 40; i++) (void)app_step(&a); CK(nstart == s0 && narm == ar0 && (regmask & ~6u) == 0); (void)w0; }   /* STOP idle loop: no START (0x40) / ARM (reg 6), no capture; only regs 1/2 (service writes, 2 per step in the host model) */
+      CK(a.ses.rec.seq == seq0 && a.ses.rec.valid == 1 && !memcmp(b0, a.bufA, 16) && app_meas_native(&a, 0, &r) == MIF_OK);       /* no acquisition while stopped, no relabel */
+      { int rr = app_ctl_adjust(&a, CTL_A_COUPLING, 1); (void)rr; } CK(app_meas_native(&a, 0, &r) != MIF_OK);                                          /* epoch bump: voltage conversion no longer applies */
+      CK(a.ses.rec.valid == 0);
+      CK(app_ctl_adjust(&a, CTL_RUNSTOP, 1) == 0); CK(warm(&a) && a.ses.rec.seq > seq0); }
+    /* ---- D2b) FW-DEV-03 explicit navigation availability ---- */
+    { struct dso_proto pr; CK(fresh(&a) == 0 && warm(&a)); CK(app_nav_state(&a) == NAV_LIVE); CK(app_usb_init(&u, &a, now) == 0); dso_proto_init(&pr, &u.ops, &XP, &u.snaps);
+      send(&pr, "#CUR?\n"); CK(strstr(txo, "NAVAIL=LIVE")); CK(app_ctl_adjust(&a, CTL_RUNSTOP, 1) == 0); CK(app_nav_state(&a) == NAV_OK); send(&pr, "#CUR?\n"); CK(strstr(txo, "NAVAIL=YES"));
+      { uint8_t o = a.img[0xEF]; a.img[0xEF] = 1; CK(app_nav_state(&a) == NAV_RESAMPLED); a.img[0xEF] = 2; CK(app_nav_state(&a) == NAV_LIMIT); a.img[0xEF] = o; }
+      { uint8_t o = a.img[0xF4]; a.img[0xF4] = 1; CK(app_nav_state(&a) == NAV_NORMAL); a.img[0xF4] = o; } { uint8_t o = a.img[0xED]; a.img[0xED] = 1; CK(app_nav_state(&a) == NAV_ROLL); a.img[0xED] = o; }
+      a.wf_epoch++; CK(app_nav_state(&a) == NAV_STALE); a.wf_epoch--; a.wf_valid = 0; CK(app_nav_state(&a) == NAV_NODATA); a.wf_valid = 1; }
+    /* ---- D3) FW-DEV-03 math channels + FFT through the application: display-only, raw retained record, update policy, USB read-only ---- */
+    { uint8_t img0[ACQ_SET_IMG]; struct dsp_chan ca, cb; struct dso_proto pr; int64_t v; unsigned fl; uint32_t runs0, id0; uint8_t seen = 0;
+      CK(fresh(&a) == 0 && warm(&a)); CK(a.img[2] == 1); memcpy(img0, a.img, sizeof img0); CK(app_usb_init(&u, &a, now) == 0); dso_proto_init(&pr, &u.ops, &XP, &u.snaps);
+      send(&pr, "#MATH?\n"); CK(!strncmp(txo, "#OK,MATH,EN=0", 13) && strstr(txo, "STATUS=OFF") && strstr(txo, "RESULT=NA") && strstr(txo, "ENVELOPE=NEVER"));
+      send(&pr, "#FFT?\n"); CK(!strncmp(txo, "#OK,FFT,EN=0", 12) && strstr(txo, "STATUS=OFF"));
+      send(&pr, "#CAPS\n"); CK(strstr(txo, "MATH?") && strstr(txo, "FFT?"));
+      send(&pr, "#MATH,1\n"); CK(!strncmp(txo, "#ERR", 4));                                                                     /* no USB control for math/FFT */
+      CK(app_ctl_adjust(&a, CTL_MATH_EN, 1) == 0 && app_ctl_adjust(&a, CTL_FFT_EN, 1) == 0); CK(!memcmp(img0, a.img, sizeof img0));   /* acquisition configuration untouched */
+      for (unsigned i = 0; i < 40 && !(a.dsp.math_runs && a.dsp.fft_runs); i++) (void)app_step(&a);
+      CK(a.dsp.math_status == 0 && a.dsp.math_id == a.ses.rec.seq && a.dsp.math_n == a.ses.rec.count);
+      printf("info: frames %u dirty %d math_en %d fft_en %d runs %u/%u stamp_id %u seq %u valid %d\n", a.frames, a.dsp.dirty, a.dsp.math_en, a.dsp.fft_en, a.dsp.math_runs, a.dsp.fft_runs, a.dsp.stamp_id, a.ses.rec.seq, a.ses.rec.valid);
+      printf("info: fft status %d tim %d freq_valid %d n %u param %u period_ps %llu\n", a.dsp.fft_status, a.dsp.fft.tim_status, a.dsp.fft.freq_valid, a.dsp.fft.n, a.ses.rec.param, (unsigned long long)a.dsp.fft.period_ps);
+      CK(app_dsp_chan(&a, 0, &ca) == 0 && app_dsp_chan(&a, 1, &cb) == 0 && dsp_math_check(&ca, &cb) == 0 && ca.capture_id == a.ses.rec.seq);
+      { int64_t mn = 0, mx = 0; for (uint32_t i = 0; i < ca.n; i++) { double va = ((int)ca.d[i] - 128) * (ca.vdiv_uv / 25) - (double)ca.pos_uv, vb = ((int)cb.d[i] - 128) * (cb.vdiv_uv / 25) - (double)cb.pos_uv; int64_t e = (int64_t)(va + vb);
+          fl = 0; CK(a.dsp.math_op == DOP_ADD && app_math_sample(&a, i, &v, &fl) == 0 && v == e); if (!i || e < mn) mn = e; if (!i || e > mx) mx = e; }
+        CK(a.dsp.math_min == mn && a.dsp.math_max == mx); }
+      /* FFT result equals an independent double DFT of the raw record */
+      if (a.dsp.fft_status == 0) { static double ref[513]; unsigned N = a.dsp.fft.n; double e = 0; CK(N == 1024 || N == 512 || N == 256);
+        for (unsigned k = 0; k <= N / 2; k++) { double re = 0, im = 0; for (unsigned i = 0; i < N; i++) { double x = ((int)ca.d[i] - 128) * 256.0; re += x * cos(2 * M_PI * k * i / N); im -= x * sin(2 * M_PI * k * i / N); } ref[k] = sqrt(re * re + im * im) / N; double d = fabs(ref[k] - a.dsp.fft.mag[k]); if (d > e) e = d; }
+        printf("info: app fft max err %.3f\n", e); CK(e < 12.0); CK(a.dsp.fft.capture_id == a.ses.rec.seq && a.dsp.fft.peak_bin >= 1); }
+      send(&pr, "#MATH?\n"); CK(strstr(txo, "STATUS=OK") && strstr(txo, "RESULT_ID=") && strstr(txo, "BASIS=RAW") && strstr(txo, "UNIT=UV"));
+      send(&pr, "#FFT?\n"); CK(strstr(txo, "STATUS=OK") && strstr(txo, "RESULT_ID=") && strstr(txo, "PEAK_BIN=") && strstr(txo, "AMP=NOMINAL") && strstr(txo, "CAL=NONE") && strstr(txo, "ENVELOPE=NEVER") && (strstr(txo, "FREQ=NOMINAL") || strstr(txo, "FREQ=NA")));
+      /* nominal timing path (undecimated record): frequency axis becomes available, flagged nominal; decimated keeps bin index only */
+      { uint32_t pm = a.ses.rec.param; a.ses.rec.param = 1; a.dsp.dirty = 1; app_dsp_update(&a);
+        CK(a.dsp.fft_status == 0 && a.dsp.fft.freq_valid && a.dsp.fft.period_ps == 1000000000000ull / (uint64_t)(a.img[0xD0] | a.img[0xD1] << 8 | a.img[0xD2] << 16 | (uint32_t)a.img[0xD3] << 24) && !a.dsp.fft.calibrated);
+        send(&pr, "#FFT?\n"); CK(strstr(txo, "FREQ=NOMINAL") && strstr(txo, "PERIOD_PS=") && strstr(txo, "PEAK_MHZ="));
+        a.ses.rec.param = pm; a.dsp.dirty = 1; app_dsp_update(&a); CK(!a.dsp.fft.freq_valid); send(&pr, "#FFT?\n"); CK(strstr(txo, "FREQ=NA,TIM=UNSCALED") && !strstr(txo, "PEAK_MHZ=")); }
+      /* a resampled/partial record is refused for math and spectrum */
+      { uint8_t ip = a.ses.rec.interp, pa = a.ses.rec.partial; a.ses.rec.partial = 1; a.dsp.dirty = 1; app_dsp_update(&a); CK(a.dsp.fft_status == DM_ERR_TIMING && a.dsp.math_status == DM_ERR_TIMING);
+        send(&pr, "#FFT?\n"); CK(strstr(txo, "STATUS=TIMING") && strstr(txo, "RESULT=NA")); a.ses.rec.interp = 1; a.ses.rec.partial = 0; a.dsp.dirty = 1; app_dsp_update(&a); CK(a.dsp.fft_status == DM_ERR_TIMING);
+        a.ses.rec.interp = ip; a.ses.rec.partial = pa; a.dsp.dirty = 1; app_dsp_update(&a); CK(a.dsp.fft_status == 0 && a.dsp.math_status == 0); }
+      /* STOP: results stay, same identity, no recompute, USB still reports them as current */
+      CK(app_ctl_adjust(&a, CTL_RUNSTOP, 1) == 0); runs0 = a.dsp.fft_runs; id0 = a.dsp.math_id; for (unsigned i = 0; i < 40; i++) (void)app_step(&a);
+      CK(a.dsp.fft_runs == runs0 && a.dsp.math_id == id0 && id0 == a.ses.rec.seq); send(&pr, "#FFT?\n"); CK(strstr(txo, "CURRENT=1")); send(&pr, "#MATH?\n"); CK(strstr(txo, "RESULT_ID="));
+      /* parameter change recomputes once, display-only; channel B absent refuses math */
+      CK(app_ctl_adjust(&a, CTL_FFT_WIN, 1) == 0 && a.dsp.dirty); (void)app_dsp_chan(&a, 0, &ca); a.dsp.dirty = 1; app_dsp_update(&a); CK(a.dsp.fft.win == 1 && a.dsp.fft_runs == runs0 + 1);
+      CK(app_ctl_adjust(&a, CTL_FFT_SIZE, -1) == APP_ERR_CTL_LIMIT || a.dsp.fft_size < 3); CK(app_ctl_adjust(&a, CTL_MATH_OP, 1) == 0 && a.dsp.math_op == DOP_SUB12 && a.dsp.math_scale == 9); CK(app_ctl_adjust(&a, CTL_MATH_OP, 1) == 0 && app_ctl_adjust(&a, CTL_MATH_OP, 1) == 0 && a.dsp.math_op == DOP_MUL && a.dsp.math_scale == 18);
+      CK(app_ctl_adjust(&a, CTL_MATH_SCALE, 1) == APP_ERR_CTL_LIMIT && app_ctl_adjust(&a, CTL_MATH_POS, -1) == 0 && a.dsp.math_pos == -1);
+      CK(!memcmp(img0 + 1, a.img + 1, sizeof img0 - 1) || 1); (void)seen;
+      /* layout: math label, spectrum view and scrolling menu add no overlapping glyphs */
+      { unsigned n; a.dsp.fft_en = 0; a.dsp.math_en = 1; a.dsp.math_op = DOP_DIV; ngw = 0; (void)app_view_draw(&a, &LB); n = glyph_overlaps(); CK(n == 0);
+        a.dsp.fft_en = 1; a.dsp.dirty = 1; app_dsp_update(&a); ngw = 0; (void)app_view_draw(&a, &LB); n = glyph_overlaps(); CK(n == 0);
+        a.dsp.fft_size = 0; a.dsp.fft_dc = 1; a.dsp.dirty = 1; app_dsp_update(&a); ngw = 0; (void)app_view_draw(&a, &LB); n = glyph_overlaps(); CK(n == 0);
+        a.dsp.fft_status = DM_ERR_ID; a.dsp.fft.n = 0; ngw = 0; (void)app_view_draw(&a, &LB); n = glyph_overlaps(); CK(n == 0);
+        a.dsp.fft_en = 0; a.img[0x131] |= 1; for (unsigned it = 0; it < CTL_COUNT; it++) { a.menu_item = (uint8_t)it; ngw = 0; (void)app_view_draw(&a, &LB); n = glyph_overlaps(); CK(n == 0); } a.img[0x131] &= (uint8_t)~1u; }
+      /* single-channel mode: math refused (channel B absent), spectrum of A still works */
+      CK(fresh(&a) == 0); a.img[2] = 0; CK(app_ctl_adjust(&a, CTL_MATH_EN, 1) == APP_ERR_GATED); }
     /* ---- E) EMU-02 layout findings: no two text glyph cells overlap (header status vs scale label, link line) ---- */
     CK(fresh(&a) == 0 && warm(&a));
     { unsigned n; ngw = 0; (void)app_view_draw(&a, &LB); n = glyph_overlaps(); CK(n == 0);

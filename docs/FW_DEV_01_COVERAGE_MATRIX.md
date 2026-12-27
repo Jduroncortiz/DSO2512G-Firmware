@@ -117,3 +117,15 @@ reconstructed 30 · partial 7 · different 10 · unsupported 7 · missing 3 · u
 2. Fallback nominal voltage readout now referred to ground (row "Fallback nominal readout").
 3. Menu grew from 18 to 19 items (`Z PAN*`); USB `#CAPS` lists `ZPAN`.
 Everything else is unchanged and the frozen R25-R1 baseline images are not modified.
+
+## 10. FW-DEV-03 additions (native, additive; no stock counterpart unless stated)
+
+| Function | Stock | Native | Class | Deviations | Dependencies | Offline | Physical |
+|---|---|---|---|---|---|---|---|
+| Retained raw capture across STOP/SINGLE/CH-select | stock keeps the display record + ring; no CPU-side `rec` concept | `ctl_commit` retention rule, `rec.seq` identity | different (native design) | `rec` restored only if the epoch is unchanged and buffer-defining fields are identical | session ownership | H (`hosttest-r25-nav`) | not qualified |
+| Stopped navigation on resampled / normal-sample / roll / Limit sources | worker `0x8001747C` re-reads in RUN and STOP | **refused with reason** (`NAVAIL=`, `app_nav_state`) | unsupported | blocked: `s[0x38]` STOP derivation and fast-fetch geometry not Unicorn-verified | FW-DEV-04 | H (availability) | – |
+| Timing-validity contract (`dsp_timing`) | none | `dsp.c` | native | nominal only (`calibrated` never set); decimated records unscaled | `s[0xD0]`, `rec.param` (U) | H | not qualified |
+| Math channels A+B, A−B, B−A, A×B, A÷B | none | `dsp.c`, `app_dsp.c`, menu, `#MATH?` | native | raw record only; tip-referred nominal volts; own 20 px/div scale | both channels, equal capture/length/timing | H, A (ARM bit-equal) | not qualified |
+| FFT 256/512/1024, rect/Hann, DC keep/remove | none | `dsp.c`, spectrum view, `#FFT?` | native | fixed-point (max error 4.1/256 code), first N samples, no scalloping correction; frequency only for undecimated nominal timing | raw record ≥ 256 samples | H, A | not qualified |
+| Stack scratch relocation, `wf_rows` copy-free | – | `app.c`, `wf.c` | implementation | bit-identical (20,000-case differential) | single-threaded polling | H | – |
+Added counts: 6 rows (1 unsupported-with-reason, 5 native/different). Totals of §8 unchanged for stock-correspondent rows.

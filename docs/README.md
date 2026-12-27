@@ -14,3 +14,4 @@ Consolidated documents (this directory): `HARDWARE_ARCHITECTURE`, `FLASH_LAYOUT`
 - `FW_DEV_01_V9_V10_ARCHITECTURE.md` — V9/V10 comparative architecture
 - `FW_DEV_01_ROADMAP.md`, `FW_DEV_01_HANDOFF.md` — roadmap and technical handoff
 - `FW_DEV_02_HANDOFF.md` — FW-DEV-02 handoff (stopped navigation, cursors, native measurements); `FW_DEV_02_CAL01_QUANTIFICATION.md`; `FW_DEV_02_EMU02_RESPONSE.md` (layout fixes, acquisition readiness predicate)
+- `FW_DEV_03_HANDOFF.md` — FW-DEV-03 handoff (stack margin and memory layout, retained captures, math channels, FFT, resource assessment, FW-DEV-04 proposal); `FW_DEV_03_DSP_AND_TIMING.md` (capture-ownership table, timing and alignment contract, math/FFT definitions, numerical reference results, ARM cost).
