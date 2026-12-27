@@ -52,7 +52,7 @@ int dsp_math_value(enum dsp_op op, const struct dsp_chan *a, const struct dsp_ch
     return DM_OK;
 }
 const char *dsp_op_name(enum dsp_op op) { static const char *n[DOP_COUNT] = { "A+B", "A-B", "B-A", "AxB", "A/B" }; return op < DOP_COUNT ? n[op] : "?"; }
-const char *dsp_op_unit(enum dsp_op op) { static const char *u[DOP_COUNT] = { "V", "V", "V", "V2", "RATIO" }; return op < DOP_COUNT ? u[op] : "?"; }
+const char *dsp_op_unit(enum dsp_op op) { static const char *u[DOP_COUNT] = { "UV", "UV", "UV", "MV2", "MILLIRATIO" }; return op < DOP_COUNT ? u[op] : "?"; }
 /* ---- FFT ---- */
 static int16_t fre[DSP_FFT_MAX], fim[DSP_FFT_MAX];
 static int32_t sin1024(unsigned i) { i &= 1023u; if (i <= 256u) return dsp_sin_q[i]; if (i <= 512u) return dsp_sin_q[512u - i]; if (i <= 768u) return -dsp_sin_q[i - 512u]; return -dsp_sin_q[1024u - i]; }

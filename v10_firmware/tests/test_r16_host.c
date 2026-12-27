@@ -208,7 +208,7 @@ static void send(const char *s) { rxn = rxp = 0; strcpy(rxq, s); rxn = (unsigned
 static void fill_snap(uint32_t id_hint, uint8_t mask, uint32_t count)
 {
     struct dso_snap *s = dso_snap_begin(&sc); unsigned i; (void)id_hint; CK(s);
-    memset(s, 0, sizeof *s); s->acq_seq = 41; s->frames = 7; s->count = count; s->mask = mask; s->run = 1; s->mode = 1; s->tb_idx = 12; s->tb_ns = 1000; s->a_vdiv_uv = 500000; s->b_vdiv_uv = 1000000; s->g14 = 25000; s->timing = 1; s->disp_ok = 1;
+    memset(s, 0, sizeof *s); s->acq_seq = 41; s->frames = 7; s->count = count; s->mask = mask; s->run = 1; s->mode = 1; s->tb_idx = 12; s->tb_ns = 1000; s->a_vdiv_uv = 500000; s->b_vdiv_uv = 1000000; s->g14 = 25000; s->timing = 1; s->rec_param = 1; s->rate_hz = 12500000u; s->disp_ok = 1;
     for (i = 0; i < count; i++) { s->a[i] = (uint8_t)(i * 3); s->b[i] = (uint8_t)(255 - i); }                        /* fixed byte pattern, not a signal */
     for (i = 0; i < SNAP_COLS; i++) { s->row_lo[0][i] = (uint8_t)i; s->row_hi[0][i] = (uint8_t)(i + 1); s->row_lo[1][i] = (uint8_t)(i + 2); s->row_hi[1][i] = (uint8_t)(i + 3); }
     s->m[0].valid = 1; s->m[0].tim = 1; s->m[0].v.pp = 123456; s->m[0].fq.freq = 1000000; dso_snap_commit(&sc);
@@ -233,7 +233,11 @@ static void t_proto(void)
     fill_snap(1, 3, 3000);
     send("#WAV3,1\n");
     CK(!strncmp(txo, "#OK,WAV3,1,ENC=U8OFF128,MASK=3,CNT=3000,LEN=6000,RUN=1,MODE=1,REF=1,EXP=1,LIVE=1,CAP=41,SRC=SAMPLES,STATE=LIVE,AGE=2,", 112));
-    d = strstr(txo, ",DATA="); CK(d && strstr(txo, "TIMING=NOMINAL,DT_PS=") && strstr(txo, "CAL=STOCKDEFAULT"));
+    d = strstr(txo, ",DATA="); CK(d && strstr(txo, "TIMING=NOMINAL,DT_PS=80000,DEC=1,RATE_HZ=12500000,DT_INF_PS=40000") && strstr(txo, "CAL=STOCKDEFAULT"));
+    /* R1 WAV3 timing contract: DT_PS only for param==1 with a valid rate; param>1 is UNSCALED (no absolute interval); rate 0 is NA; legacy inference kept as DT_INF_PS */
+    sc.slot[sc.latest].rec_param = 10; send("#WAV3,1\n"); CK(strstr(txo, "TIMING=UNSCALED,DT_PS=NA,DEC=10,") && strstr(txo, "DT_INF_PS=40000"));
+    sc.slot[sc.latest].rec_param = 1; sc.slot[sc.latest].rate_hz = 0; send("#WAV3,1\n"); CK(strstr(txo, "TIMING=NA,DT_PS=NA,DEC=1,RATE_HZ=0,"));
+    sc.slot[sc.latest].rate_hz = 12500000u; send("#WAV3,1\n"); CK(strstr(txo, "TIMING=NOMINAL,DT_PS=80000"));
     d += 6; n = (unsigned)(txo + txn - d); CK(n == 12001 && d[12000] == '\n');     /* 2*3000 bytes hex + LF, A buffer then B buffer, no separator (R8.1 layout) */
     CK(hexdec(d, 12000, b) == 6000); for (i = 0; i < 3000; i++) { CK(b[i] == (uint8_t)(i * 3)); CK(b[3000 + i] == (uint8_t)(255 - i)); }
     send("#WAV3,2\n"); CK(!strcmp(txo, "#ERR,UNSUPPORTED\n")); send("#WAV3\n"); CK(!strcmp(txo, "#ERR\n")); send("#WAV3,x\n"); CK(!strcmp(txo, "#ERR\n")); send("#WAV3,1,2\n"); CK(!strcmp(txo, "#ERR\n"));

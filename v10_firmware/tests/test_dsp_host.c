@@ -114,7 +114,7 @@ int main(void)
         c = b; c.present = 0; CK(dsp_math_check(&a, &c) == DM_ERR_ABSENT);
         c = b; c.vdiv_uv = 0; CK(dsp_math_check(&a, &c) == DM_ERR_VDIV);
         c = b; CK(dsp_math_value(DOP_COUNT, &a, &c, 0, &v, &fl) == DM_ERR_OP && dsp_math_value(DOP_ADD, &a, &c, 5000, &v, &fl) == DM_ERR_OP); }
-      CK(!strcmp(dsp_op_unit(DOP_MUL), "V2") && !strcmp(dsp_op_unit(DOP_DIV), "RATIO") && !strcmp(dsp_op_name(DOP_SUB21), "B-A")); }
+      CK(!strcmp(dsp_op_unit(DOP_ADD), "UV") && !strcmp(dsp_op_unit(DOP_MUL), "MV2") && !strcmp(dsp_op_unit(DOP_DIV), "MILLIRATIO") && !strcmp(dsp_op_name(DOP_SUB21), "B-A")); }
     printf("FW-DEV-03 DSP: %d checks, %d failures\n", checks, fails);
     return fails != 0;
 }

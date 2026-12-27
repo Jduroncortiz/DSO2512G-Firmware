@@ -35,6 +35,9 @@ static int x_rx(void *c) { (void)c; return rxp < rxn ? (unsigned char)rxq[rxp++]
 static int x_up(void *c) { (void)c; return 1; }
 static uint32_t x_ep(void *c) { (void)c; return 1; }
 static const struct dso_tx XP = { 0, x_write, x_rx, x_up, x_ep };
+int app_trig_header(char *t, const uint8_t *s);
+#define TRIG_HDR_MAXLEN_T 33
+static unsigned nav_count(const char *t) { unsigned n = 0; const char *q = t; while ((q = strstr(q, ",NAVAIL=")) != NULL) { n++; q++; } return n; }  /* DEFECT-04: exactly one NAVAIL per #CUR? reply */
 static void send(struct dso_proto *p, const char *s) { rxn = rxp = 0; strcpy(rxq, s); rxn = (unsigned)strlen(s); txn = 0; dso_proto_service(p); dso_proto_service(p); txo[txn] = 0; }
 /* layout probe: records every glyph-sized LCD window written by app_view_draw (windows wider than 12 px are fills, not glyphs) */
 static struct { unsigned x, y, w, h; } gw[4000]; static unsigned ngw, cmdc, nb; static uint8_t db[8];
@@ -104,11 +107,11 @@ int main(void)
     CK(fresh(&a) == 0 && warm(&a)); CK(app_usb_init(&u, &a, now) == 0); app_usb_info(&u, &in); CK(in.cur.vis == a.cur.vis && in.nav_gen == a.nav_gen);
     { struct app_meas_dummy { int x; } dm; struct meas_res r; (void)dm; CK(app_meas_native(&a, 0, &r) == MIF_OK && r.n > 0 && r.capture_id == a.ses.rec.seq); CK((a.img[2] == 1) == (app_meas_native(&a, 1, &r) == MIF_OK)); }
     { struct dso_proto pr; CK(fresh(&a) == 0 && warm(&a)); app_usb_publish(&u, &a); dso_proto_init(&pr, &u.ops, &XP, &u.snaps);
-      send(&pr, "#CUR?\n"); CK(!strncmp(txo, "#OK,CUR,VIS=OFF,CH=A,SEL=V1", 27) && strstr(txo, "SCALE=NOMINAL"));
+      send(&pr, "#CUR?\n"); CK(nav_count(txo) == 1); CK(!strncmp(txo, "#OK,CUR,VIS=OFF,CH=A,SEL=V1", 27) && strstr(txo, "SCALE=NOMINAL"));
       send(&pr, "#CURV,+\n"); CK(!strncmp(txo, "#ERR", 4));                                              /* no USB cursor control: reporting is read-only */
-      cursor_vis(&a.cur, 1); cursor_vis(&a.cur, 1); cursor_vis(&a.cur, 1); send(&pr, "#CUR?\n");
+      cursor_vis(&a.cur, 1); cursor_vis(&a.cur, 1); cursor_vis(&a.cur, 1); send(&pr, "#CUR?\n"); CK(nav_count(txo) == 1);
       CK(strstr(txo, "VIS=VT") && strstr(txo, "DV_UV=") && strstr(txo, "DT_PS=") && strstr(txo, "TIMING=NOMINAL"));
-      nwr = 0; send(&pr, "#CUR?\n"); send(&pr, "#MEASX,A\n"); CK(nwr == 0);
+      nwr = 0; send(&pr, "#CUR?\n"); CK(nav_count(txo) == 1); send(&pr, "#MEASX,A\n"); CK(nwr == 0);
       send(&pr, "#MEASX,A\n"); CK(!strncmp(txo, "#OK,MEASX,A,", 12) && strstr(txo, "BASIS=RAW") && strstr(txo, "SCALE=NOMINAL") && strstr(txo, "PROBE_X=") && strstr(txo, "RMS=") && strstr(txo, "CLIP="));
       send(&pr, "#MEASX,C\n"); CK(!strncmp(txo, "#ERR", 4));
       send(&pr, "#CAPS\n"); CK(strstr(txo, "MEASX") && strstr(txo, "CUR?")); }
@@ -126,7 +129,7 @@ int main(void)
       CK(app_ctl_adjust(&a, CTL_RUNSTOP, 1) == 0); CK(warm(&a) && a.ses.rec.seq > seq0); }
     /* ---- D2b) FW-DEV-03 explicit navigation availability ---- */
     { struct dso_proto pr; CK(fresh(&a) == 0 && warm(&a)); CK(app_nav_state(&a) == NAV_LIVE); CK(app_usb_init(&u, &a, now) == 0); dso_proto_init(&pr, &u.ops, &XP, &u.snaps);
-      send(&pr, "#CUR?\n"); CK(strstr(txo, "NAVAIL=LIVE")); CK(app_ctl_adjust(&a, CTL_RUNSTOP, 1) == 0); CK(app_nav_state(&a) == NAV_OK); send(&pr, "#CUR?\n"); CK(strstr(txo, "NAVAIL=YES"));
+      send(&pr, "#CUR?\n"); CK(nav_count(txo) == 1); CK(strstr(txo, "NAVAIL=LIVE")); CK(app_ctl_adjust(&a, CTL_RUNSTOP, 1) == 0); CK(app_nav_state(&a) == NAV_OK); send(&pr, "#CUR?\n"); CK(nav_count(txo) == 1); CK(strstr(txo, "NAVAIL=YES"));
       { uint8_t o = a.img[0xEF]; a.img[0xEF] = 1; CK(app_nav_state(&a) == NAV_RESAMPLED); a.img[0xEF] = 2; CK(app_nav_state(&a) == NAV_LIMIT); a.img[0xEF] = o; }
       { uint8_t o = a.img[0xF4]; a.img[0xF4] = 1; CK(app_nav_state(&a) == NAV_NORMAL); a.img[0xF4] = o; } { uint8_t o = a.img[0xED]; a.img[0xED] = 1; CK(app_nav_state(&a) == NAV_ROLL); a.img[0xED] = o; }
       a.wf_epoch++; CK(app_nav_state(&a) == NAV_STALE); a.wf_epoch--; a.wf_valid = 0; CK(app_nav_state(&a) == NAV_NODATA); a.wf_valid = 1; }
@@ -150,12 +153,13 @@ int main(void)
       if (a.dsp.fft_status == 0) { static double ref[513]; unsigned N = a.dsp.fft.n; double e = 0; CK(N == 1024 || N == 512 || N == 256);
         for (unsigned k = 0; k <= N / 2; k++) { double re = 0, im = 0; for (unsigned i = 0; i < N; i++) { double x = ((int)ca.d[i] - 128) * 256.0; re += x * cos(2 * M_PI * k * i / N); im -= x * sin(2 * M_PI * k * i / N); } ref[k] = sqrt(re * re + im * im) / N; double d = fabs(ref[k] - a.dsp.fft.mag[k]); if (d > e) e = d; }
         printf("info: app fft max err %.3f\n", e); CK(e < 12.0); CK(a.dsp.fft.capture_id == a.ses.rec.seq && a.dsp.fft.peak_bin >= 1); }
-      send(&pr, "#MATH?\n"); CK(strstr(txo, "STATUS=OK") && strstr(txo, "RESULT_ID=") && strstr(txo, "BASIS=RAW") && strstr(txo, "UNIT=UV"));
+      send(&pr, "#MATH?\n"); CK(strstr(txo, "STATUS=OK") && strstr(txo, "RESULT_ID=") && strstr(txo, "BASIS=RAW") && strstr(txo, "UNIT=UV") && strstr(txo, "TIMING=UNSCALED"));   /* fixture is param=10: decimated, so UNSCALED */
+      { unsigned pm0 = a.ses.rec.param; a.ses.rec.param = 10; a.dsp.dirty = 1; app_dsp_update(&a); send(&pr, "#MATH?\n"); CK(strstr(txo, "TIMING=UNSCALED") && strstr(txo, "STATUS=OK")); a.ses.rec.param = 1; a.dsp.dirty = 1; app_dsp_update(&a); send(&pr, "#MATH?\n"); CK(strstr(txo, "TIMING=NOMINAL")); a.ses.rec.param = pm0; a.dsp.dirty = 1; app_dsp_update(&a); }
       send(&pr, "#FFT?\n"); CK(strstr(txo, "STATUS=OK") && strstr(txo, "RESULT_ID=") && strstr(txo, "PEAK_BIN=") && strstr(txo, "AMP=NOMINAL") && strstr(txo, "CAL=NONE") && strstr(txo, "ENVELOPE=NEVER") && (strstr(txo, "FREQ=NOMINAL") || strstr(txo, "FREQ=NA")));
       /* nominal timing path (undecimated record): frequency axis becomes available, flagged nominal; decimated keeps bin index only */
       { uint32_t pm = a.ses.rec.param; a.ses.rec.param = 1; a.dsp.dirty = 1; app_dsp_update(&a);
         CK(a.dsp.fft_status == 0 && a.dsp.fft.freq_valid && a.dsp.fft.period_ps == 1000000000000ull / (uint64_t)(a.img[0xD0] | a.img[0xD1] << 8 | a.img[0xD2] << 16 | (uint32_t)a.img[0xD3] << 24) && !a.dsp.fft.calibrated);
-        send(&pr, "#FFT?\n"); CK(strstr(txo, "FREQ=NOMINAL") && strstr(txo, "PERIOD_PS=") && strstr(txo, "PEAK_MHZ="));
+        send(&pr, "#FFT?\n"); CK(strstr(txo, "FREQ=NOMINAL") && strstr(txo, "PERIOD_PS=") && strstr(txo, "PEAK_MHZ=") && strstr(txo, "BIN_MILLIHZ=") && strstr(txo, "PEAK_MILLIHZ="));
         a.ses.rec.param = pm; a.dsp.dirty = 1; app_dsp_update(&a); CK(!a.dsp.fft.freq_valid); send(&pr, "#FFT?\n"); CK(strstr(txo, "FREQ=NA,TIM=UNSCALED") && !strstr(txo, "PEAK_MHZ=")); }
       /* a resampled/partial record is refused for math and spectrum */
       { uint8_t ip = a.ses.rec.interp, pa = a.ses.rec.partial; a.ses.rec.partial = 1; a.dsp.dirty = 1; app_dsp_update(&a); CK(a.dsp.fft_status == DM_ERR_TIMING && a.dsp.math_status == DM_ERR_TIMING);
@@ -183,6 +187,24 @@ int main(void)
       a.frames = 123456789u; a.last_err = -2147483647 - 1; ngw = 0; (void)app_view_draw(&a, &LB); n = glyph_overlaps(); CK(n == 0);      /* worst-case counters */
       a.img[0x145] = 1; a.img[0x144] = 9; ngw = 0; (void)app_view_draw(&a, &LB); n = glyph_overlaps(); CK(n == 0);                   /* zoom label active */
       a.img[0x145] = 0; a.frames = 0; a.last_err = 0; ngw = 0; (void)app_view_draw(&a, &LB); n = glyph_overlaps(); CK(n == 0); }
+    /* DEFECT-03: trigger header geometry for all 64 combinations of its six inputs. Logical edge = TRIG_HDR_X + 6 px per character must stay within
+     * 320 px, and every character must be drawn (gfx_char silently drops glyphs that would cross the panel edge, so a dropped glyph is a clipped header). */
+    { unsigned worst = 0, nov = 0, dropped = 0; char t[48];
+      CK(a.phase == APP_RUN && a.use_trig);
+      for (unsigned c = 0; c < 64u; c++) {
+        int len;
+        a.img[2] = (uint8_t)((c >> 0) & 1u); a.img[0x12E] = (uint8_t)((c >> 1) & 1u); a.img[0x40] = (uint8_t)((c >> 2) & 1u);
+        a.img[0x41] = (uint8_t)((c >> 3) & 1u); a.img[0x42] = (uint8_t)((c >> 4) & 1u); a.img[0x43] = (uint8_t)((c >> 5) & 1u);
+        len = app_trig_header(t, a.img);
+        if (len > TRIG_HDR_MAXLEN_T || 116 + 6 * len > 320) { fails++; printf("FAIL header len %d combo %u\n", len, c); }
+        if (116 + 6 * len > (int)worst) worst = (unsigned)(116 + 6 * len);
+        ngw = 0; (void)app_view_draw(&a, &LB);
+        { unsigned hdr = 0; for (unsigned i = 0; i < ngw; i++) if (gw[i].y == 13u) { hdr++; if (gw[i].x + gw[i].w > 320u) dropped++; } if (hdr != (unsigned)len) dropped++; }
+        nov += glyph_overlaps();
+      }
+      printf("  trigger header: worst logical right edge %u px over 64 combinations; dropped/clipped glyph events %u\n", worst, dropped);
+      CK(worst <= 320u); CK(dropped == 0); CK(nov == 0); }
+
     printf("FW-DEV-02 nav/cursor/measure: %d checks, %d failures\n", checks, fails);
     return fails != 0;
 }

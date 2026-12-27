@@ -17,6 +17,7 @@ struct dso_dsp {
     uint8_t fft_en, fft_ch, fft_size, fft_win, fft_dc, fft_current, fft_freq_valid, fft_cal; int8_t fft_status, fft_tim; uint16_t fft_n, peak_bin; int16_t peak_frac16;
     uint32_t fft_id, clip_lo, clip_hi, peak_amp_q8, fft_runs; int64_t peak_amp_uv; uint64_t period_ps, peak_f_mhz, bin_hz_x1000;
     uint8_t cap_valid; uint32_t cap_id;
+    int8_t math_tim;          /* R1: timing status of the math inputs (DT_OK_NOMINAL, DT_OK_UNSCALED or an error); meaningful only when math_status == 0 */
 };
 struct dso_info {
     struct dso_dsp dsp;

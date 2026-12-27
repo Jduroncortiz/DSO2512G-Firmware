@@ -19,6 +19,7 @@ void app_usb_publish(void *ctx, struct app *a)
     s->a_vdiv_uv = g32(im, 0x4C); s->b_vdiv_uv = g32(im, 0x90); s->tb_ns = g64(im, 0x18); s->hpos_ps = (int64_t)g64(im, 0x20);
     s->a_pos_uv = (int64_t)g64(im, im[0] ? 0x58 : 0x80); s->b_pos_uv = (int64_t)g64(im, im[0] ? 0x98 : 0xC0);   /* run / stopped position words as in stock_meas */
     s->probe[0] = im[0x75]; s->probe[1] = im[0xB5]; s->roll = a->ses.rec.roll; s->partial = a->ses.rec.partial; s->interp = (uint8_t)fast;
+    s->rec_param = a->ses.rec.param; s->rate_hz = g64(im, 0xD0);   /* R1: the same inputs app_dsp_chan passes to dsp_timing_make */
     s->g14 = 0; s->timing = 0;
     if (fast) { s->g14 = 25000u; s->timing = 1; } else
     { uint32_t win = (uint32_t)a->ses.cfg.win_last - (uint32_t)a->ses.cfg.win_first + 1u; if (a->ses.cfg.win_last >= a->ses.cfg.win_first && win) { s->g14 = 25000u * n / win; s->timing = s->partial ? 0u : 1u; } }   /* nominal: window geometry is an inference (R15) */
@@ -39,7 +40,7 @@ void app_usb_info(void *ctx, struct dso_info *o)
     uint8_t *p = (uint8_t *)o; for (unsigned i = 0; i < sizeof *o; i++) p[i] = 0;
     { const struct app_dsp *d = &a->dsp; struct dso_dsp *q = &o->dsp; const uint32_t cur = a->ses.rec.valid && a->wf_valid && a->wf_epoch == a->set_epoch;
       q->cap_valid = (uint8_t)cur; q->cap_id = a->ses.rec.seq;
-      q->math_en = d->math_en; q->math_op = d->math_op; q->math_scale = d->math_scale; q->math_pos = d->math_pos; q->math_status = d->math_status; q->math_id = d->math_id; q->math_n = d->math_n;
+      q->math_en = d->math_en; q->math_op = d->math_op; q->math_scale = d->math_scale; q->math_pos = d->math_pos; q->math_status = d->math_status; q->math_tim = d->math_tim; q->math_id = d->math_id; q->math_n = d->math_n;
       q->math_current = (uint8_t)(cur && d->math_id == a->ses.rec.seq && d->stamp_epoch == a->set_epoch); q->math_clip = d->math_clip; q->math_div0 = d->math_div0; q->math_near = d->math_near; q->math_range = d->math_range;
       q->math_min = d->math_min; q->math_max = d->math_max; q->math_per_div = app_math_per_div(a);
       q->fft_en = d->fft_en; q->fft_ch = d->fft_ch; q->fft_size = d->fft_size; q->fft_win = d->fft_win; q->fft_dc = d->fft_dc; q->fft_status = d->fft_status; q->fft_tim = d->fft.tim_status; q->fft_n = d->fft.n;

@@ -49,8 +49,9 @@ const char *app_dsp_status_txt(int st)
 static void dsp_run_math(struct app *a)
 {
     struct dsp_chan ca, cb; struct app_dsp *d = &a->dsp; int r = math_pair(a, &ca, &cb); uint32_t i;
-    d->math_status = (int8_t)r; d->math_id = 0; d->math_n = 0; d->math_clip = d->math_div0 = d->math_near = d->math_range = 0; d->math_min = d->math_max = 0;
+    d->math_status = (int8_t)r; d->math_tim = (int8_t)DT_ERR_NODATA; d->math_id = 0; d->math_n = 0; d->math_clip = d->math_div0 = d->math_near = d->math_range = 0; d->math_min = d->math_max = 0;
     if (r) return;
+    d->math_tim = (int8_t)(ca.tim.status < 0 ? ca.tim.status : cb.tim.status < 0 ? cb.tim.status : (ca.tim.status == DT_OK_NOMINAL && cb.tim.status == DT_OK_NOMINAL) ? DT_OK_NOMINAL : DT_OK_UNSCALED);
     for (i = 0; i < ca.n; i++) {
         int64_t v; unsigned fl = 0; if (dsp_math_value((enum dsp_op)d->math_op, &ca, &cb, i, &v, &fl)) { d->math_status = DM_ERR_OP; return; }
         if (fl & DMF_CLIP) d->math_clip++;

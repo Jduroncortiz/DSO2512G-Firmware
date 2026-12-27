@@ -25,6 +25,8 @@ struct dso_snap {
     uint8_t  zstat_max[2], zstat_min[2], zrow_lo[2][SNAP_COLS], zrow_hi[2][SNAP_COLS];   /* second-view display record fields (stock records 0x801B2F2C / 0x801B33E2) */
     uint8_t  interp;                 /* R23: buffers/columns come from the fast-timebase RESAMPLER (s[0xEF]==1): display data, never raw ADC samples; raw export refused */
     uint8_t  probe[2];               /* R24: s[0x75]/s[0xB5] at capture time (0/1/2 = 1X/10X/100X); all exported voltage fields are ADC-input-referred, tip = ADC x ratio (applied by the reader exactly once) */
+    uint32_t rec_param;              /* R1: read decimation of the capture (acq record param) */
+    uint64_t rate_hz;                /* R1: s[0xD0] at capture time (the rate input of dsp_timing_make) */
     uint8_t  roll, partial;          /* R21: capture produced by the roll worker fetch; partial = roll window not yet full (timing unavailable) */
     struct dso_snap_meas m[2];
     uint8_t  stat_max[2], stat_min[2], row_lo[2][SNAP_COLS], row_hi[2][SNAP_COLS];       /* display records (same fields as the stock display record rec[4..5], rec[6+x], rec[0x132+x]) */

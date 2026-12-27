@@ -227,6 +227,19 @@ static int draw_rec(const struct app *a, const struct lcd_backend *b)
     o = cat(o, "SAVED RECORD "); o = u32s(o, a->rv_n + 1u); *o++ = '/'; o = u32s(o, a->rix.count); o = cat(o, " SLOT "); o = u32s(o, a->rv_slot); o = cat(o, "  NOT LIVE  TB IDX "); o = u32s(o, a->rv.set[0x14]); *o = 0;
     return gfx_text(b, PX + 4, PY + 2, t, 1, 0xF81F, 0x0000) < 0 ? -1 : 0;
 }
+/* DEFECT-03: trigger header. Starts at TRIG_HDR_X (clear of the scale-2 phase text, which ends at x = 112 for <= 9 characters)
+ * and uses "Norm" so the longest text is TRIG_HDR_MAXLEN characters = 198 px, ending at x = 314 <= 320. Shared with the host layout test. */
+#define TRIG_HDR_X 116
+#define TRIG_HDR_MAXLEN 33
+int app_trig_header(char *t, const uint8_t *s)
+{
+    char *o = t;
+    o = cat(o, "SEL "); o = cat(o, s[2] == 1 && s[0x12E] ? "CH2" : "CH1");
+    o = cat(o, " TRG "); o = cat(o, s[2] == 1 && s[0x40] ? "CH2 " : "CH1 ");
+    o = cat(o, s[0x41] ? "Norm " : "Auto "); o = cat(o, s[0x42] ? "Fall " : "Rise "); o = cat(o, s[0x43] ? "Man" : "AutoLvl");
+    *o = 0;
+    return (int)(o - t);
+}
 int app_view_draw(const struct app *a, const struct lcd_backend *b)
 {
     static const char *const ph[] = { "BOOT", "NO CONFIG", "RUN", "FAULT" };
@@ -237,7 +250,7 @@ int app_view_draw(const struct app *a, const struct lcd_backend *b)
     if ((r = lcd_fill_rect(b, 0, 0, LCD_W, 22, 0x0000))) return r;
     if ((r = gfx_text(b, 4, 4, m, 2, a->phase == APP_FAULT ? 0xF800 : 0xFFFF, 0x0000)) < 0) return r;
     if (a->cfg_reason == 0 && a->phase != APP_BOOT && a->set.rate_d) { char t[40]; *scale_txt(t, a) = 0; if ((r = gfx_text(b, 150, 4, t, 1, 0x07FF, 0x0000)) < 0) return r; }
-    if (a->phase == APP_RUN && a->use_trig) { const uint8_t *s = a->img; char t[48]; o = t; o = cat(o, "SEL "); o = cat(o, s[2] == 1 && s[0x12E] ? "CH2" : "CH1"); o = cat(o, " TRG "); o = cat(o, s[2] == 1 && s[0x40] ? "CH2 " : "CH1 "); o = cat(o, s[0x41] ? "normal " : "Auto "); o = cat(o, s[0x42] ? "Fall " : "Rise "); o = cat(o, s[0x43] ? "Man" : "AutoLvl"); *o = 0; if ((r = gfx_text(b, 150, 13, t, 1, 0xFFFF, 0x0000)) < 0) return r; }
+    if (a->phase == APP_RUN && a->use_trig) { char t[TRIG_HDR_MAXLEN + 1]; (void)app_trig_header(t, a->img); if ((r = gfx_text(b, TRIG_HDR_X, 13, t, 1, 0xFFFF, 0x0000)) < 0) return r; }
     if (a->img[0x145]) { char t[32], *q = t; q = cat(q, "ZM "); q = u32s(q, a->img[0x14]); q = cat(q, ">"); q = u32s(q, a->img[0x144]); *q = 0; if ((r = gfx_text(b, 262, 4, t, 1, 0xAFE5, 0x0000)) < 0) return r; }   /* R24: zoom active: main -> second-view timebase index (stock s[0x14], s[0x144]); FW-DEV-02: moved to (262,4) and shortened - at (250,14) it overlapped the trigger text (x 150..314, y 13..19) */
     if (a->rv_valid) { if ((r = draw_rec(a, b))) return r; }
     else if ((r = draw_wave(a, b))) return r;

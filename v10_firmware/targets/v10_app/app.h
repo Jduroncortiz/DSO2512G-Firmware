@@ -48,7 +48,7 @@ enum app_auto_state { APP_AUTO_IDLE = 0, APP_AUTO_REQUESTED, APP_AUTO_RUNNING, A
 struct app_dsp {
     uint8_t math_en, math_op, math_scale, fft_en, fft_ch, fft_size, fft_win, fft_dc; int8_t math_pos;
     uint8_t dirty; uint32_t stamp_id, stamp_epoch, stamp_par, last_frame;
-    int8_t math_status; uint32_t math_id, math_n, math_runs, math_clip, math_div0, math_near, math_range; int64_t math_min, math_max;
+    int8_t math_status; int8_t math_tim; uint32_t math_id, math_n, math_runs, math_clip, math_div0, math_near, math_range; int64_t math_min, math_max;
     int8_t fft_status; uint32_t fft_runs, fft_vdiv_x; int32_t fft_vdiv_uv; struct dsp_fft_res fft;
 };
 struct app {

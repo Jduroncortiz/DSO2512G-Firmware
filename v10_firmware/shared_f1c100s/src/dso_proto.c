@@ -83,7 +83,12 @@ static void cmd_wave3(struct dso_proto *p, const char *a1, const char *a2)
       wk(&o, ",TBIDX=", s->tb_idx); wk(&o, ",TB_NS=", s->tb_ns); wk(&o, ",VDIV_A_UV=", s->a_vdiv_uv); wk(&o, ",VDIV_B_UV=", s->b_vdiv_uv);
       wk(&o, ",TRIG=", s->trig_src); wk(&o, "/", s->trig_slope); wk(&o, "/", s->trig_sweep); wk(&o, "/", s->trig_lvl);
       ws(&o, s->cal_state == 1 ? ",CAL=REC-UNVERIFIED" : ",CAL=STOCKDEFAULT");
-      if (s->timing && s->g14) { ws(&o, ",TIMING=NOMINAL"); wk(&o, ",DT_PS=", (s->tb_ns * 1000000ull) / s->g14); } else ws(&o, ",TIMING=NA,DT_PS=NA");
+      { struct dsp_timing t; dsp_timing_make(&t, DB_RAW, s->partial, s->roll, s->id, s->count, s->rate_hz, s->rec_param);
+        if (t.status == DT_OK_NOMINAL) { ws(&o, ",TIMING=NOMINAL"); wk(&o, ",DT_PS=", t.period_ps); }
+        else { ws(&o, t.status == DT_OK_UNSCALED ? ",TIMING=UNSCALED" : ",TIMING=NA"); ws(&o, ",DT_PS=NA"); }
+        wk(&o, ",DEC=", s->rec_param); wk(&o, ",RATE_HZ=", s->rate_hz);
+        /* legacy window-geometry inference (R15), NOT a validated sample interval: kept under a distinct name */
+        if (s->timing && s->g14) wk(&o, ",DT_INF_PS=", (s->tb_ns * 1000000ull) / s->g14); else ws(&o, ",DT_INF_PS=NA"); }
       ws(&o, ",DATA="); }
     p->n_grp = 0; p->grp_src[p->n_grp] = S_A; p->grp_len[p->n_grp++] = s->count;
     if (s->mask & 2u) { p->grp_src[p->n_grp] = S_B; p->grp_len[p->n_grp++] = s->count; }
@@ -134,7 +139,6 @@ static void cmd_cur(struct dso_proto *p)
     ws(&o, "#OK,CUR,VIS="); ws(&o, vn[in.cur.vis & 3u]); ws(&o, ",CH="); wc(&o, in.cur.ch ? 'B' : 'A'); ws(&o, ",SEL="); ws(&o, sn[in.cur.sel & 3u]);
     wk(&o, ",V1=", in.cur.v[0]); wk(&o, ",V2=", in.cur.v[1]); wk(&o, ",T1=", in.cur.t[0]); wk(&o, ",T2=", in.cur.t[1]);
     { static const char *const nn[8] = { "YES", "LIVE", "NODATA", "STALE", "RESAMPLED", "NORMALSAMPLE", "ROLL", "LIMIT" }; ws(&o, ",NAVAIL="); ws(&o, nn[in.nav_avail & 7u]); }
-    { static const char *const nn[8] = { "YES", "LIVE", "NODATA", "STALE", "RESAMPLED", "NORMALSAMPLE", "ROLL", "LIMIT" }; ws(&o, ",NAVAIL="); ws(&o, nn[in.nav_avail & 7u]); }
     wk(&o, ",NAV=", in.nav_gen); wki(&o, ",SPOS_PS=", in.spos_ps);
     ws(&o, ",BASIS=DISPLAY,SCALE=NOMINAL,REF=ADC,TREF=SCREENCENTRE");
     if (!in.cg_ok || cursor_eval(&in.cur, &in.cg, &q)) { ws(&o, ",V=NA,T=NA\n"); text_done(p, &o); return; }
@@ -146,16 +150,17 @@ static void cmd_cur(struct dso_proto *p)
 static void cmd_math(struct dso_proto *p)
 {
     struct dso_info in; struct w o = { p->buf, p->buf + DSO_BUF, 0 }; const struct dso_dsp *d;
-    static const char *const on[DOP_COUNT] = { "ADD", "SUB12", "SUB21", "MUL", "DIV" }, *const un[DOP_COUNT] = { "UV", "UV", "UV", "MV2", "MILLIRATIO" };
+    static const char *const on[DOP_COUNT] = { "ADD", "SUB12", "SUB21", "MUL", "DIV" };
     p->ops->info(p->ops->ctx, &in); d = &in.dsp; if (d->math_op >= DOP_COUNT) { reply(p, "#ERR\n"); return; }
-    ws(&o, "#OK,MATH,EN="); wc(&o, d->math_en ? '1' : '0'); ws(&o, ",OP="); ws(&o, on[d->math_op]); ws(&o, ",UNIT="); ws(&o, un[d->math_op]);
+    ws(&o, "#OK,MATH,EN="); wc(&o, d->math_en ? '1' : '0'); ws(&o, ",OP="); ws(&o, on[d->math_op]); ws(&o, ",UNIT="); ws(&o, dsp_op_unit((enum dsp_op)d->math_op));
     ws(&o, ",STATUS="); ws(&o, d->math_en ? dsp_err_name(d->math_status) : "OFF"); wk(&o, ",CAP=", d->cap_valid ? d->cap_id : 0u); wk(&o, ",CAPVALID=", d->cap_valid);
     wk(&o, ",SCALE_IDX=", d->math_scale); wki(&o, ",PER_DIV=", d->math_per_div); wki(&o, ",POS_HALFDIV=", d->math_pos);
     if (d->math_en && d->math_status == 0 && d->math_current) {
         wk(&o, ",RESULT_ID=", d->math_id); wk(&o, ",N=", d->math_n); wki(&o, ",MIN=", d->math_min); wki(&o, ",MAX=", d->math_max);
         wk(&o, ",CLIP=", d->math_clip); wk(&o, ",DIV0=", d->math_div0); wk(&o, ",DIVNEAR=", d->math_near); wk(&o, ",RANGE=", d->math_range);
     } else ws(&o, ",RESULT=NA");
-    ws(&o, ",BASIS=RAW,REF=TIP,TIMING=NOMINAL,SCALE=NOMINAL,ENVELOPE=NEVER\n"); text_done(p, &o);
+    ws(&o, ",TIMING="); ws(&o, !(d->math_en && d->math_status == 0) ? "NA" : d->math_tim == DT_OK_NOMINAL ? "NOMINAL" : d->math_tim == DT_OK_UNSCALED ? "UNSCALED" : "NA");
+    ws(&o, ",BASIS=RAW,REF=TIP,SCALE=NOMINAL,ENVELOPE=NEVER\n"); text_done(p, &o);
 }
 static void cmd_fft(struct dso_proto *p)
 {
@@ -166,7 +171,10 @@ static void cmd_fft(struct dso_proto *p)
     if (d->fft_en && d->fft_status == 0 && d->fft_n) {
         wk(&o, ",RESULT_ID=", d->fft_id); wk(&o, ",CURRENT=", d->fft_current); wk(&o, ",N=", d->fft_n); wk(&o, ",CLIP_LO=", d->clip_lo); wk(&o, ",CLIP_HI=", d->clip_hi);
         wk(&o, ",PEAK_BIN=", d->peak_bin); wki(&o, ",PEAK_FRAC16=", d->peak_frac16); wk(&o, ",PEAK_AMP_Q8=", d->peak_amp_q8); wki(&o, ",PEAK_AMP_UV=", d->peak_amp_uv); wk(&o, ",RUNS=", d->fft_runs);
-        if (d->fft_freq_valid) { ws(&o, ",FREQ=NOMINAL"); wki(&o, ",PERIOD_PS=", (int64_t)d->period_ps); wki(&o, ",BIN_MHZ=", (int64_t)d->bin_hz_x1000); wki(&o, ",PEAK_MHZ=", (int64_t)d->peak_f_mhz); }
+        if (d->fft_freq_valid) { ws(&o, ",FREQ=NOMINAL"); wki(&o, ",PERIOD_PS=", (int64_t)d->period_ps);
+            /* R1 unit contract: BIN_MILLIHZ / PEAK_MILLIHZ are milli-Hz (1e15/(period_ps*N), (Hz x 1000)). BIN_MHZ / PEAK_MHZ are the legacy names for the SAME values (misnamed: they are milli-Hz, not MHz) */
+            wki(&o, ",BIN_MILLIHZ=", (int64_t)d->bin_hz_x1000); wki(&o, ",PEAK_MILLIHZ=", (int64_t)d->peak_f_mhz);
+            wki(&o, ",BIN_MHZ=", (int64_t)d->bin_hz_x1000); wki(&o, ",PEAK_MHZ=", (int64_t)d->peak_f_mhz); }
         else { ws(&o, ",FREQ=NA,TIM="); ws(&o, dsp_tim_name(d->fft_tim)); }
     } else ws(&o, ",RESULT=NA");
     ws(&o, ",BASIS=RAW,AMP=NOMINAL,CAL=NONE,WINDOW_GAIN=CORRECTED,ENVELOPE=NEVER\n"); text_done(p, &o);
