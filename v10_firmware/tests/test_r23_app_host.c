@@ -80,6 +80,18 @@ int main(void)
           CK(app_usb_init(&u, &a, now) == 0); app_usb_publish(&u, &a); CK(u.snaps.latest >= 0 && u.snaps.slot[u.snaps.latest].zoom == 1 && u.snaps.slot[u.snaps.latest].ztb == a.img[0x144]);
           CK(u.snaps.slot[u.snaps.latest].zoom_ok == a.zoom_valid);
           app_usb_info(&u, &in); CK(in.zoom == 1 && in.ztb == a.img[0x144]);
+          if (a.zoom_valid) {                                                                                                          /* FW-DEV-01 end to end: pan through the real zoom flow */
+              uint32_t zf = a.zoom_frames, ep2 = a.set_epoch; int pr = app_ctl_adjust(&a, CTL_ZPAN, 1);
+              CK(pr == 0 && a.zoom_valid == 0 && a.set_epoch == ep2 && (a.img[0x148] | a.img[0x149] | a.img[0x14A] | a.img[0x14B]) != 0);
+              for (unsigned i = 0; i < 4000 && !a.zoom_valid; i++) (void)app_step(&a);
+              CK(a.zoom_valid == 1 && a.zoom_frames > zf && a.zoom_epoch == a.set_epoch);                                              /* second view rebuilt from a new capture with the shifted ring start */
+              { uint8_t za[ACQ_SET_IMG], zb[ACQ_SET_IMG]; struct acq_derive_ram ra = a.ram, rb = a.ram; struct acq_derive_notes na, nb; int32_t ta, tb2;     /* derivation consumer: ring start s[0x30] moves earlier-tail (later window) when s[0x148] > 0 */
+                memcpy(za, a.img, sizeof za); memcpy(zb, a.img, sizeof zb); za[0x14] = zb[0x14] = a.img[0x144]; za[0] = zb[0] = 0; za[0x150] = zb[0x150] = 1; memset(&za[0x148], 0, 8);
+                CK(acq_settings_refresh(za, &ra, &na) == 0 && acq_settings_refresh(zb, &rb, &nb) == 0);
+                ta = (int32_t)((uint32_t)za[0x30] | (uint32_t)za[0x31] << 8 | (uint32_t)za[0x32] << 16 | (uint32_t)za[0x33] << 24); tb2 = (int32_t)((uint32_t)zb[0x30] | (uint32_t)zb[0x31] << 8 | (uint32_t)zb[0x32] << 16 | (uint32_t)zb[0x33] << 24);
+                CK(tb2 < ta); printf("info: zoom ring start without pan %d, with pan %d\n", ta, tb2); }
+              printf("info: zoom pan s148[0..3]=%02X%02X%02X%02X s30=%02X%02X zoom_frames %u->%u\n", a.img[0x14B], a.img[0x14A], a.img[0x149], a.img[0x148], a.img[0x31], a.img[0x30], zf, a.zoom_frames);
+          }
           app_key_event(&a, ZOOM_KEY);                                                                                                 /* leave */
           CK(a.img[0x145] == 0 && ((uint32_t)a.img[0x78] | (uint32_t)a.img[0x79] << 8 | (uint32_t)a.img[0x7A] << 16 | (uint32_t)a.img[0x7B] << 24) == m78 && a.zoom_valid == 0);
       }
@@ -210,6 +222,33 @@ int main(void)
       CK(app_view_zoom_window(&a, &l, &r) == 0 && l == 147 && r == 177);
       a.zst.s18_mirror = 0; CK(app_view_zoom_window(&a, &l, &r) != 0);                                     /* no saved timebase: no indicator */
       a.zst.s18_mirror = 10; a.img[0x144] = 20; CK(app_view_zoom_window(&a, &l, &r) != 0); }               /* implausible geometry: refused, not drawn */
+    /* ---- Q) FW-DEV-01 zoom-window pan: native control of the stock zoom offset s[0x148] (consumer = stock derivation zoom pass, picoseconds; step and clamp are native choices) ---- */
+    { int rr, l0, r0, l1, r1; uint8_t before[ACQ_SET_IMG]; uint64_t u; int64_t off;
+      CK(fresh(&a) == 0 && warm(&a, 4000));
+      for (int i = 0; i < 100; i++) (void)app_step(&a);
+      memset(&a.img[0x148], 0, 8); a.img[0x145] = 0;
+      CK(app_ctl_adjust(&a, CTL_ZPAN, 1) == APP_ERR_GATED);                                                  /* no zoom: refused, image untouched */
+      a.img[0x145] = 1; a.img[0x144] = 9; a.zst.s18_mirror = 10000; a.img[0] = 0;
+      memcpy(before, a.img, sizeof before);
+      CK(app_ctl_adjust(&a, CTL_ZPAN, 1) == APP_ERR_GATED && !memcmp(before, a.img, sizeof before));        /* STOP: refused (stopped ring re-read not established), image untouched */
+      a.img[0] = 1; a.zoom_valid = 1;
+      CK(app_view_zoom_window(&a, &l0, &r0) == 0 && l0 == 135 && r0 == 165);
+      rr = app_ctl_adjust(&a, CTL_ZPAN, 1); u = 0; for (int k = 7; k >= 0; k--) u = u << 8 | a.img[0x148 + k]; off = (int64_t)u;
+      CK(rr == 0 && off == 1000000 && a.zoom_valid == 0);                                                    /* one zoom division (1 us) = 1,000,000 ps, second view marked stale */
+      CK(app_view_zoom_window(&a, &l1, &r1) == 0 && l1 == l0 + 2 && r1 == r0 + 2);                           /* indicator follows: 1 us at 10 us/div = 2.5 -> 2 columns (integer arithmetic of the stock indicator) */
+      for (int i = 0; i < 53; i++) rr = app_ctl_adjust(&a, CTL_ZPAN, 1);
+      u = 0; for (int k = 7; k >= 0; k--) u = u << 8 | a.img[0x148 + k]; off = (int64_t)u;
+      CK(rr == 0 && off == 54000000);                                                                        /* (10000-1000) ns * 6000 = clamp */
+      memcpy(before, a.img, sizeof before);
+      CK(app_ctl_adjust(&a, CTL_ZPAN, 1) == APP_ERR_CTL_LIMIT && !memcmp(before, a.img, sizeof before));     /* at the clamp: LIMIT, image untouched */
+      CK(app_ctl_adjust(&a, CTL_ZPAN, -1) == 0);
+      for (int i = 0; i < 200; i++) rr = app_ctl_adjust(&a, CTL_ZPAN, -1);
+      u = 0; for (int k = 7; k >= 0; k--) u = u << 8 | a.img[0x148 + k]; off = (int64_t)u;
+      CK(rr == APP_ERR_CTL_LIMIT && off == -54000000);                                                       /* symmetric */
+      { uint8_t t8[ACQ_SET_IMG]; memcpy(t8, a.img, sizeof t8); t8[0x145] = 1; t8[0x144] = 9;
+        CK(zoom_pan(t8, 1000, 1) == ZOOM_PAN_NA && zoom_pan(t8, 900, 1) == ZOOM_PAN_NA && zoom_pan(t8, 0, 1) == ZOOM_PAN_NA && zoom_pan(t8, 10000, 0) == ZOOM_PAN_NA);   /* zoom window not narrower than main span / zero / bad direction */
+        t8[0x144] = 36; CK(zoom_pan(t8, 10000, 1) == ZOOM_PAN_NA); }
+      a.img[0x145] = 0; memset(&a.img[0x148], 0, 8); }
     printf("R23 fast-timebase app: %d checks, %d failures\n", checks, fails);
     return fails != 0;
 }

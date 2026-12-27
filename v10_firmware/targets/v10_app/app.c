@@ -373,7 +373,7 @@ int app_ctl_adjust(struct app *a, unsigned item, int dir)
 {
     if (!a || a->phase != APP_RUN || !a->use_trig || (dir != 1 && dir != -1)) return APP_ERR_GATED;
     if (a->auto_st == APP_AUTO_REQUESTED || a->auto_st == APP_AUTO_RUNNING) return APP_ERR_AUTO_BUSY;
-    int r = 0, epoch = 1; uint8_t *s = a->img, old[ACQ_SET_IMG]; struct ctl_hooks hk = { hk_nop, hk_b17, hk_popup, a };
+    int r = 0, epoch = 1, zp = 0; uint8_t *s = a->img, old[ACQ_SET_IMG]; struct ctl_hooks hk = { hk_nop, hk_b17, hk_popup, a };
     for (unsigned i = 0; i < ACQ_SET_IMG; i++) old[i] = s[i];
     switch (item) {
     case CTL_RUNSTOP: { uint8_t m = s[0x131]; s[0x131] &= (uint8_t)~1u; ctl_main_key(s, 0xF, &hk); s[0x131] = m; epoch = 0; break; }   /* the stock key is ignored while the menu flag is set; the native menu item is explicit */                                    /* stock 0x80013520 key 0xF (verified equal) */
@@ -398,10 +398,19 @@ int app_ctl_adjust(struct app *a, unsigned item, int dir)
     case CTL_H_POS: {                                                                                  /* INDEPENDENT: no stock key writes s[0x20] except resets; units ps (derive: P1 = tb*6000), stock stop/run clamp +-6 divisions */
         uint64_t tb = (uint64_t)g64s(s, 0x18); int64_t U = (int64_t)(tb * 6000u), cur = g64s(s, 0x20) + (int64_t)dir * (int64_t)(tb * 100u);
         if (cur > U || cur < -U) { r = APP_ERR_CTL_LIMIT; break; } p64s(s, 0x20, cur); break; }
+    case CTL_ZPAN: {                                                                                   /* FW-DEV-01: native control of the stock zoom offset s[0x148] (see zoom_auto.h); RUN only: the zoom view is rebuilt from the FPGA ring at each completed capture, a stopped re-read is not established */
+        int z;
+        if (!s[0x145] || s[0] != 1) { r = APP_ERR_GATED; break; }
+        z = zoom_pan(s, a->zst.s18_mirror, dir);
+        if (z == ZOOM_PAN_NA) { r = APP_ERR_GATED; break; }
+        if (z == ZOOM_PAN_LIMIT) { r = APP_ERR_CTL_LIMIT; break; }
+        epoch = 0; zp = 1; break; }
     default: return APP_ERR_CTL_LIMIT;
     }
     if (r) { for (unsigned i = 0; i < ACQ_SET_IMG; i++) s[i] = old[i]; a->ctl_err = r; return r; }   /* a refused change leaves the image untouched (stock would clamp and show "Limit") */
-    return ctl_commit(a, epoch, old);   /* on failure the image is restored from `old`: no partially applied setting */
+    r = ctl_commit(a, epoch, old);   /* on failure the image is restored from `old`: no partially applied setting */
+    if (!r && zp) a->zoom_valid = 0;   /* FW-DEV-01: second view is stale until the next capture is built with the new offset */
+    return r;
 }
 
 /* ---- R22 native AUTO setup. Decisions come from auto_setup.c (stock 0x8000577C and its stages, Unicorn-equal); this layer only provides the hardware/timer/settings hooks.

@@ -8,7 +8,7 @@
 #define DSO_LINE_MAX 96u
 #define DSO_BUF 704u
 enum dso_ctl_item { DSO_CTL_RUNSTOP = 0, DSO_CTL_TIMEBASE, DSO_CTL_CHMODE, DSO_CTL_A_RANGE, DSO_CTL_A_POS, DSO_CTL_A_CPL, DSO_CTL_B_RANGE, DSO_CTL_B_POS, DSO_CTL_B_CPL,
-                    DSO_CTL_SINGLE, DSO_CTL_CHSEL, DSO_CTL_TRIG_SRC, DSO_CTL_TRIG_SWEEP, DSO_CTL_TRIG_SLOPE, DSO_CTL_LEVEL_MODE, DSO_CTL_H_POS, DSO_CTL_A_PROBE, DSO_CTL_B_PROBE, DSO_CTL_COUNT };   /* same order as app_ctl_item */
+                    DSO_CTL_SINGLE, DSO_CTL_CHSEL, DSO_CTL_TRIG_SRC, DSO_CTL_TRIG_SWEEP, DSO_CTL_TRIG_SLOPE, DSO_CTL_LEVEL_MODE, DSO_CTL_H_POS, DSO_CTL_A_PROBE, DSO_CTL_B_PROBE, DSO_CTL_ZPAN, DSO_CTL_COUNT };   /* same order as app_ctl_item */
 enum dso_ctl_res { DSO_RES_OK = 0, DSO_RES_LIMIT, DSO_RES_GATED, DSO_RES_REFUSED, DSO_RES_UNSUPPORTED };
 struct dso_info {
     uint32_t boot_ms, key_last; uint8_t pk_req; uint32_t pk_short, pk_long;   /* R24 */

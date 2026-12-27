@@ -195,7 +195,7 @@ static void handle(struct dso_proto *p, char *l)
     if (*c == ',') { *c = 0; a1 = c + 1; for (c = a1; *c && *c != ','; c++) { } if (*c == ',') { *c = 0; a2 = c + 1; } }
     p->n_cmd++;
     if (eq(l, "#VER") && !a1) { reply(p, "#OK,V10-NATIVE R25 PROTO=2 EXPERIMENTAL\n"); return; }          /* distinct from the modified-stock string "V2.0.5-III G3-USB-0.2 EXPERIMENTAL" */
-    if (eq(l, "#CAPS") && !a1) { reply(p, "#OK,CAPS,PROTO=2,FW=V10-NATIVE-R25,CMDS=VER|CAPS|STATUS|FREQ?|REC?|REC|AUTO?|SET?|MEAS|WAV2|WAV3|FREEZE|UNFREEZE|KEY|RUN|STOP|SINGLE|TB|CHSEL|CHMODE|RANGE|POS|CPL|TRIG|HPOS,WAV3=1,WAV2=1,ROLL=WAV2|MEAS,ROLLRAW=0,ENC=U8OFF128,MAXCNT=3000,ZOOM2=WAV2:2,INTERPRAW=0,FREQ=RAW-READONLY,REC=READONLY,GEN=STATUS-ONLY,DENIED=KEY|GEN|AUTO,UNSUPPORTED=MODE|MEM|FLASH|FPGA|CAL|RAWROLL\n"); return; }
+    if (eq(l, "#CAPS") && !a1) { reply(p, "#OK,CAPS,PROTO=2,FW=V10-NATIVE-R25,CMDS=VER|CAPS|STATUS|FREQ?|REC?|REC|AUTO?|SET?|MEAS|WAV2|WAV3|FREEZE|UNFREEZE|KEY|RUN|STOP|SINGLE|TB|CHSEL|CHMODE|RANGE|POS|CPL|TRIG|HPOS|ZPAN,WAV3=1,WAV2=1,ROLL=WAV2|MEAS,ROLLRAW=0,ENC=U8OFF128,MAXCNT=3000,ZOOM2=WAV2:2,INTERPRAW=0,FREQ=RAW-READONLY,REC=READONLY,GEN=STATUS-ONLY,DENIED=KEY|GEN|AUTO,UNSUPPORTED=MODE|MEM|FLASH|FPGA|CAL|RAWROLL\n"); return; }
     if (eq(l, "#STATUS") && !a1) { cmd_status(p); return; }
     if (eq(l, "#AUTO?") && !a1) { cmd_auto(p); return; }
     if (eq(l, "#AUTO")) { reply(p, "#ERR,DENIED\n"); return; }          /* R22: AUTO is local-key only */
@@ -223,6 +223,7 @@ static void handle(struct dso_proto *p, char *l)
     if (eq(l, "#CHMODE") && !a1) { do_ctl(p, DSO_CTL_CHMODE, 1); return; }
     if (eq(l, "#TB") && (d = dirarg(a1)) && !a2) { do_ctl(p, DSO_CTL_TIMEBASE, d); return; }
     if (eq(l, "#HPOS") && (d = dirarg(a1)) && !a2) { do_ctl(p, DSO_CTL_H_POS, d); return; }
+    if (eq(l, "#ZPAN") && (d = dirarg(a1)) && !a2) { do_ctl(p, DSO_CTL_ZPAN, d); return; }
     if ((eq(l, "#RANGE") || eq(l, "#POS")) && a1 && (d = dirarg(a2)) && a1[0] && !a1[1] && (a1[0] == 'A' || a1[0] == 'a' || a1[0] == 'B' || a1[0] == 'b')) {
         int b = (a1[0] | 32) == 'b', pos = eq(l, "#POS");
         do_ctl(p, pos ? (b ? DSO_CTL_B_POS : DSO_CTL_A_POS) : (b ? DSO_CTL_B_RANGE : DSO_CTL_A_RANGE), d); return;

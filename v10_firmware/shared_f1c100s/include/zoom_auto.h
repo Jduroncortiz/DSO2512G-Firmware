@@ -23,4 +23,13 @@ struct auto_tb_hooks {
 /* Returns 1 when the stage completed (stock r0), 0 otherwise, <0 on a hook failure (stage state untouched, native addition). Timebase pick uses the 1-2-5 ladder (ns per division, 0x8002BBE8). */
 int auto_tb_step(uint8_t *img, struct auto_tb_state *st, const struct auto_tb_hooks *h);
 uint64_t zoom_auto_tb_ns(unsigned idx);              /* 1-2-5 ladder entry, 1 ns at idx 0 */
+/* FW-DEV-01: zoom-window pan. EVIDENCE: the stock derivation 0x800070F8 consumes the signed 64-bit word s[0x148] ONLY in its zoom pass (s[0x150] != 0):
+ * X1 = tb*6000 + s[0x20] - s[0x148] (picoseconds, same unit as s[0x28]) which sets the ring start s[0x30] (acq_derive.c); the stock zoom entry zeroes s[0x148]/s[0x14C];
+ * the main-view indicator (stock 0x8002217C, app_view_zoom_window) reads it as a time offset of the window centre. NOT KNOWN: which stock key writes s[0x148], and the stock step
+ * size. The step used here (one zoom-timebase division) and the clamp (window stays inside the main span) are NATIVE design choices, not stock behaviour.
+ * dir = +1: window moves to later time (indicator right), -1: earlier. main_tb_ns = main time/div (ns) saved at zoom entry.
+ * Returns 0 (moved), ZOOM_PAN_LIMIT (already at the clamp, image untouched) or ZOOM_PAN_NA (zoom not active / geometry implausible, image untouched). */
+#define ZOOM_PAN_LIMIT 1
+#define ZOOM_PAN_NA   (-1)
+int zoom_pan(uint8_t *img, uint64_t main_tb_ns, int dir);
 #endif

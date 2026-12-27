@@ -85,7 +85,7 @@ static int draw_wave(const struct app *a, const struct lcd_backend *b)
 }
 static int draw_menu(const struct app *a, const struct lcd_backend *b)
 {
-    static const char *const nm[CTL_COUNT] = { "RUN/STOP", "TIMEBASE", "CHANNELS", "A RANGE", "A POS", "A CPL", "B RANGE", "B POS", "B CPL", "SINGLE", "SEL CH", "TRG SRC", "TRG MODE", "TRG SLOPE", "LVL MODE", "H POS*", "A PROBE", "B PROBE" };
+    static const char *const nm[CTL_COUNT] = { "RUN/STOP", "TIMEBASE", "CHANNELS", "A RANGE", "A POS", "A CPL", "B RANGE", "B POS", "B CPL", "SINGLE", "SEL CH", "TRG SRC", "TRG MODE", "TRG SLOPE", "LVL MODE", "H POS*", "A PROBE", "B PROBE", "Z PAN*" };
     char m[40], *o; int r; const uint8_t *s = a->img;
     if ((r = lcd_fill_rect(b, PX + 150, PY + 2, 148, 9 * CTL_COUNT + 4, 0x0000))) return r;
     for (unsigned i = 0; i < CTL_COUNT; i++) {
@@ -106,6 +106,7 @@ static int draw_menu(const struct app *a, const struct lcd_backend *b)
         case CTL_TRIG_MODE: o = cat(o, s[0x41] ? "normal" : "Auto"); break;
         case CTL_TRIG_SLOPE: o = cat(o, s[0x42] ? "Fall" : "Rise"); break;
         case CTL_LEVEL_MODE: o = cat(o, s[0x43] ? "Manual" : "Auto"); break;
+        case CTL_ZPAN: if (!s[0x145]) { o = cat(o, "(no zoom)"); break; } { int64_t h = 0; for (int k = 7; k >= 0; k--) h = (int64_t)((uint64_t)h << 8 | s[0x148 + k]); o = s32s(o, (int32_t)(h / 1000)); o = cat(o, "ns"); } break;
         default: { int64_t h = 0; for (int k = 7; k >= 0; k--) h = (int64_t)((uint64_t)h << 8 | s[0x20 + k]); o = s32s(o, (int32_t)(h / 1000)); o = cat(o, "ns"); break; }
         }
         *o = 0;

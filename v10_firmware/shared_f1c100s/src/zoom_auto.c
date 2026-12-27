@@ -40,3 +40,17 @@ int auto_tb_step(uint8_t *s, struct auto_tb_state *st, const struct auto_tb_hook
         s[0x14] = (uint8_t)idx; h->refresh(h->ctx, 0xFF); st->state = 0; return 1;
     }
 }
+int zoom_pan(uint8_t *s, uint64_t main_tb, int dir)
+{
+    uint64_t u = 0; int64_t cur, lim, step, nv; uint64_t tbz;
+    if (!s || (dir != 1 && dir != -1) || !s[0x145] || s[0x144] > 35u || main_tb == 0) return ZOOM_PAN_NA;
+    tbz = zoom_auto_tb_ns(s[0x144]);
+    if (main_tb <= tbz || main_tb > 500000000000ull) return ZOOM_PAN_NA;                      /* the zoom window must be narrower than the main span */
+    lim = (int64_t)(main_tb - tbz) * 6000; step = (int64_t)tbz * 1000;                          /* ps; window half-width is 6 zoom divisions, the main half-span 6 main divisions */
+    for (int i = 7; i >= 0; i--) u = u << 8 | s[0x148 + i];
+    cur = (int64_t)u;
+    if ((dir > 0 && cur >= lim) || (dir < 0 && cur <= -lim)) return ZOOM_PAN_LIMIT;
+    nv = cur + dir * step; if (nv > lim) nv = lim; else if (nv < -lim) nv = -lim;
+    for (int i = 0; i < 8; i++) s[0x148 + i] = (uint8_t)((uint64_t)nv >> (8 * i));
+    return 0;
+}
