@@ -177,7 +177,7 @@ Code 0x0A starts AUTO (`app_auto_request(0)`). Code 0x8A is the hold variant. Co
 
 `kp_service` (`app.c:324–334`) also runs the power-key state machine from PE11, independently of the keypad. Consequences:
 
-- A PE11 long press sets `pk_req` (shutdown **request** only, not executed). The LCD shows "PWR KEY LONG: SHUTDOWN REQUEST NOT EXECUTED".
+- A PE11 long press sets `pk_req` (shutdown **request** only, not executed). The LCD shows "PWR KEY LONG: SHUTDOWN REQUEST NOT EXECUTED" (`app_view.c:247`).
 - A PE11 short press increments `pk_short`.
 - The UART prints `PWRKEY SHORT` or `PWRKEY LONG (request only)` (`main.c:149`).
 
@@ -219,7 +219,7 @@ Each step gives the row, the column mask that must be low, the hold and release 
 2. Open the menu (code 0x02). Move to MATH (index 23): press 0x10 23 times, or 0x11 nine times (31→23).
 3. Press code 0x06 (PD11 mask 0x10) to enable MATH. Expect `#MATH?` EN=1.
 4. Move to M OP (index 24): press 0x10 once. Press 0x06 repeatedly. Expect `#MATH?` OP= to cycle ADD → SUB12 → SUB21 → MUL → DIV → ADD. Check UNIT= tokens: UV, UV, UV, MV2, MILLIRATIO.
-5. Close the menu (code 0x02). `#MATH?` reports STATUS=OK when both channels have a valid retained capture.
+5. `#MATH?` reports `STATUS=` as `OFF` while math is disabled, otherwise the DSP error name (`dsp_err_name`), plus `CAP=` and `CAPVALID=`. A valid result needs `CAPVALID=1`.
 
 ### 11.6 FFT channel, size and window
 1. Menu open. Move to FFT (index 27): press 0x10 27 times, or 0x11 five times (31→27).
