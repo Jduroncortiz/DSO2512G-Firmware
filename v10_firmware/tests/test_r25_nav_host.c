@@ -36,6 +36,8 @@ static int x_up(void *c) { (void)c; return 1; }
 static uint32_t x_ep(void *c) { (void)c; return 1; }
 static const struct dso_tx XP = { 0, x_write, x_rx, x_up, x_ep };
 int app_trig_header(char *t, const uint8_t *s);
+char *probe_txt(char *o, uint8_t v);
+const uint8_t *gfx_glyph(char ch);
 #define TRIG_HDR_MAXLEN_T 33
 static unsigned nav_count(const char *t) { unsigned n = 0; const char *q = t; while ((q = strstr(q, ",NAVAIL=")) != NULL) { n++; q++; } return n; }  /* DEFECT-04: exactly one NAVAIL per #CUR? reply */
 static void send(struct dso_proto *p, const char *s) { rxn = rxp = 0; strcpy(rxq, s); rxn = (unsigned)strlen(s); txn = 0; dso_proto_service(p); dso_proto_service(p); txo[txn] = 0; }
@@ -204,6 +206,15 @@ int main(void)
       }
       printf("  trigger header: worst logical right edge %u px over 64 combinations; dropped/clipped glyph events %u\n", worst, dropped);
       CK(worst <= 320u); CK(dropped == 0); CK(nov == 0); }
+
+    /* DEFECT-05: probe factor text in the menu (was "0NS": the H-offset default case) and glyph coverage for every character the view draws (was '?' for '>' and '*') */
+    { char pt[16], *e; unsigned miss = 0; const char *q;
+      e = probe_txt(pt, 0); *e = 0; CK(!strcmp(pt, "1X"));
+      e = probe_txt(pt, 1); *e = 0; CK(!strcmp(pt, "10X"));
+      e = probe_txt(pt, 2); *e = 0; CK(!strcmp(pt, "100X"));
+      for (q = ">*[]~%ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ./:=()+,-_"; *q; q++) if (gfx_glyph(*q) == gfx_glyph('?')) miss++;
+      if (miss) printf("  %u view characters fall back to '?'\n", miss);
+      CK(miss == 0); CK(gfx_glyph('>') != gfx_glyph('?')); CK(gfx_glyph('?') != gfx_glyph('A')); }
 
     printf("FW-DEV-02 nav/cursor/measure: %d checks, %d failures\n", checks, fails);
     return fails != 0;

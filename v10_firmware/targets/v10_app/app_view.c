@@ -25,6 +25,8 @@ static char *scale_txt(char *o, const struct app *a)
 static int fm_q16(uint32_t b, uint32_t *q) { uint32_t e = (b >> 23) & 0xFFu, m = (b & 0x7FFFFFu) | 0x800000u; int sh; if ((b >> 31) || !e || e == 0xFFu) return -1; sh = (int)e - 127 - 7; *q = sh >= 0 ? (sh > 8 ? 0xFFFFFFFFu : m << sh) : (-sh > 24 ? 0u : m >> -sh); return *q ? 0 : -1; }   /* fm in Q16 */
 static char *volt_txt(char *o, int64_t uv) { if (uv >= 1000000) { o = u32s(o, (uint32_t)(uv / 1000000)); return cat(o, "V"); } o = u32s(o, (uint32_t)(uv / 1000)); return cat(o, "MV"); }
 static int64_t pmul(const struct app *a, int ch) { uint8_t v = a->img[ch ? 0xB5 : 0x75]; return v == 1 ? 10 : v == 2 ? 100 : 1; }   /* R18: stock display formatter 0x8001A600 field 1 -> x10, 2 -> x100; display only, never applied twice */
+/* DEFECT-05: probe factor text (s[0x75] / s[0xB5]: 0 = 1X, 1 = 10X, 2 = 100X). Used by the menu and the channel scale line */
+char *probe_txt(char *o, uint8_t v) { return cat(o, v == 1 ? "10X" : v == 2 ? "100X" : "1X"); }
 static char *ptag(char *o, const struct app *a, int ch) { uint8_t v = a->img[ch ? 0xB5 : 0x75]; return cat(o, v == 1 ? "[10X]" : v == 2 ? "[100X]" : ""); }
 /* One trace panel: graticule frame + CH-A/CH-B columns from display records (stock row 0..255 scaled to the panel height). R24: used for the main view and the zoom second view. */
 static int draw_panel(const struct lcd_backend *b, int py, int ph, const struct wf_rec *ra, const struct wf_rec *rb, int chb, unsigned first, unsigned last, const uint16_t *col)
@@ -197,6 +199,8 @@ static int draw_menu(const struct app *a, const struct lcd_backend *b)
         case CTL_CUR_SEL: o = cat(o, a->cur.vis ? (a->cur.sel == CUR_V1 ? "V1" : a->cur.sel == CUR_V2 ? "V2" : a->cur.sel == CUR_T1 ? "T1" : "T2") : "-"); break;
         case CTL_CUR_MOVE: if (!a->cur.vis) { o = cat(o, "-"); break; } o = u32s(o, a->cur.sel < 2 ? a->cur.v[a->cur.sel] : a->cur.t[a->cur.sel - 2u]); break;
         case CTL_CUR_CH: o = cat(o, a->cur.ch ? "B" : "A"); break;
+        case CTL_A_PROBE: o = probe_txt(o, s[0x75]); break;   /* DEFECT-05: was default (printed the H-offset word as ns) */
+        case CTL_B_PROBE: o = probe_txt(o, s[0xB5]); break;
         case CTL_MATH_EN: o = cat(o, a->dsp.math_en ? "ON" : a->img[2] == 1 ? "OFF" : "OFF (A+B)"); break;
         case CTL_MATH_OP: o = cat(o, dsp_op_name((enum dsp_op)a->dsp.math_op)); break;
         case CTL_MATH_SCALE: { int64_t pd = app_math_per_div(a); if (a->dsp.math_op == DOP_MUL) { o = u32s(o, (uint32_t)pd); o = cat(o, "MV2"); } else if (a->dsp.math_op == DOP_DIV) { o = u32s(o, (uint32_t)pd); o = cat(o, "MR"); } else o = volt_txt(o, pd); break; }
