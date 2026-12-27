@@ -45,6 +45,7 @@ void app_usb_info(void *ctx, struct dso_info *o)
     o->auto_st = a->auto_st; o->auto_stage = a->asb.disp; o->auto_iter = a->asb.iter; o->auto_hold = a->auto_hold; o->auto_runs = a->auto_runs; o->auto_err = a->auto_err;
     o->roll = im[0xED] != 0; o->zoom = im[0x145] != 0; o->ztb = im[0x144]; o->limit = im[0xEF] == 2; o->fq_state = a->fq_state; o->fq_cnt = a->fq_cnt; o->fq_gate = a->fq_gate; o->fq_polls = a->fq_polls; o->fq_raw = a->fq_raw; o->interp = im[0xEF] == 1 && a->fi_valid && a->fi_epoch == a->set_epoch; o->link_ok = a->link_ok != 0; o->last_err = a->last_err; o->frames = a->frames; o->faults = a->faults; o->set_epoch = a->set_epoch;
     o->a_vdiv_uv = g32(im, 0x4C); o->b_vdiv_uv = g32(im, 0x90); o->a_pos = (int32_t)g32(im, 0x50); o->b_pos = (int32_t)g32(im, 0x94); o->hpos_ps = (int64_t)g64(im, 0x20); o->tb_ns = g64(im, 0x18);
+    o->cur = a->cur; o->cg_ok = app_cursor_geom(a, &o->cg) == 0; o->nav_gen = a->nav_gen; o->nav_stale = a->nav_stale; o->spos_ps = (int64_t)g64(im, 0x28);
 }
 int app_usb_ctl(void *ctx, unsigned item, int dir)
 {

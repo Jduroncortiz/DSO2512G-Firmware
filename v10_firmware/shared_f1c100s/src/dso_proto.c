@@ -1,4 +1,5 @@
 #include "dso_proto.h"
+#include "meas_if.h"
 enum { K_NONE = 0, K_TEXT, K_WAV3, K_WAV2 };
 enum { S_A = 0, S_B, S_W2HDR, S_W2A, S_W2B, S_W2ZA, S_W2ZB };
 struct w { char *p, *e; int ovf; };
@@ -125,6 +126,39 @@ static void cmd_meas(struct dso_proto *p, const char *a1)
     }
     ws(&o, "\n"); dso_snap_release(p->snaps); text_done(p, &o);
 }
+static void cmd_cur(struct dso_proto *p)
+{
+    struct dso_info in; struct cur_out q; struct w o = { p->buf, p->buf + DSO_BUF, 0 }; static const char *const vn[4] = { "OFF", "V", "T", "VT" }, *const sn[4] = { "V1", "V2", "T1", "T2" };
+    p->ops->info(p->ops->ctx, &in);
+    ws(&o, "#OK,CUR,VIS="); ws(&o, vn[in.cur.vis & 3u]); ws(&o, ",CH="); wc(&o, in.cur.ch ? 'B' : 'A'); ws(&o, ",SEL="); ws(&o, sn[in.cur.sel & 3u]);
+    wk(&o, ",V1=", in.cur.v[0]); wk(&o, ",V2=", in.cur.v[1]); wk(&o, ",T1=", in.cur.t[0]); wk(&o, ",T2=", in.cur.t[1]);
+    wk(&o, ",NAV=", in.nav_gen); wki(&o, ",SPOS_PS=", in.spos_ps);
+    ws(&o, ",BASIS=DISPLAY,SCALE=NOMINAL,REF=ADC,TREF=SCREENCENTRE");
+    if (!in.cg_ok || cursor_eval(&in.cur, &in.cg, &q)) { ws(&o, ",V=NA,T=NA\n"); text_done(p, &o); return; }
+    wk(&o, ",PROBE_X=", in.cg.probe_x);
+    if (q.v_ok) { wki(&o, ",V1_UV=", q.v_in_uv[0]); wki(&o, ",V2_UV=", q.v_in_uv[1]); wki(&o, ",DV_UV=", q.dv_in_uv); } else ws(&o, ",V=NA");
+    if (q.t_ok) { wki(&o, ",T1_PS=", q.t_ps[0]); wki(&o, ",T2_PS=", q.t_ps[1]); wki(&o, ",DT_PS=", q.dt_ps); if (q.inv_ok) wki(&o, ",INV_MHZ=", q.inv_mhz); else ws(&o, ",INV_MHZ=NA"); ws(&o, ",TIMING=NOMINAL"); } else ws(&o, ",T=NA,TIMING=NA");
+    ws(&o, "\n"); text_done(p, &o);
+}
+static void cmd_measx(struct dso_proto *p, const char *a1)
+{
+    struct dso_info in; const struct dso_snap *s; struct meas_src ms; struct meas_res mr; struct w o = { p->buf, p->buf + DSO_BUF, 0 }; unsigned ch = 0; int rc;
+    if (a1) { if (eq(a1, "A")) ch = 0; else if (eq(a1, "B")) ch = 1; else { reply(p, "#ERR\n"); return; } }
+    p->ops->info(p->ops->ctx, &in);
+    if (in.phase == 3) { reply(p, "#ERR,UNAVAILABLE,FAULT\n"); return; }
+    if (!(s = dso_snap_acquire(p->snaps))) { reply(p, "#ERR,UNAVAILABLE,NODATA\n"); return; }
+    if (!(s->mask & (1u << ch))) { dso_snap_release(p->snaps); reply(p, "#ERR,UNAVAILABLE,NOCH\n"); return; }
+    ms.capture_id = s->acq_seq; ms.epoch = s->set_epoch; ms.channel = (uint8_t)ch; ms.repr = MS_U8_OFF128; ms.basis = s->interp ? MB_RESAMPLED : MB_RAW; ms.cal = s->cal_state == 1 ? MC_RECORD_UNVERIFIED : MC_DEFAULT;
+    ms.partial = s->partial; ms.roll = s->roll; ms.d = ch ? s->b : s->a; ms.n = s->count; ms.tb_ns = s->tb_ns; ms.sample_period_ps = 0; ms.vdiv_uv = (int32_t)(ch ? s->b_vdiv_uv : s->a_vdiv_uv); ms.pos_uv = ch ? s->b_pos_uv : s->a_pos_uv;
+    rc = meas_native_compute(&ms, &mr);
+    if (rc) { dso_snap_release(p->snaps); reply(p, rc == MIF_ERR_BASIS ? "#ERR,UNAVAILABLE,BASIS\n" : rc == MIF_ERR_PARTIAL ? "#ERR,UNAVAILABLE,PARTIAL\n" : rc == MIF_ERR_EMPTY ? "#ERR,UNAVAILABLE,EMPTY\n" : "#ERR,UNAVAILABLE,VDIV\n"); return; }
+    ws(&o, "#OK,MEASX,"); wc(&o, ch ? 'B' : 'A'); wk(&o, ",ID=", s->id); wk(&o, ",CAP=", s->acq_seq); wk(&o, ",EPOCH=", s->set_epoch); wk(&o, ",N=", mr.n); ws(&o, ",REPR=U8OFF128,BASIS=RAW,SRC=NATIVE,UNIT=UV,SCALE=NOMINAL,REF=ADC");
+    wk(&o, ",PROBE_X=", s->probe[ch] == 1 ? 10u : s->probe[ch] == 2 ? 100u : 1u); ws(&o, s->cal_state == 1 ? ",CAL=REC-UNVERIFIED" : ",CAL=STOCKDEFAULT");
+    ws(&o, mr.clipped ? ",CLIP=1" : ",CLIP=0"); wk(&o, ",CLIP_LO=", mr.n_clip_lo); wk(&o, ",CLIP_HI=", mr.n_clip_hi);
+    wki(&o, ",MIN=", mr.min_uv); wki(&o, ",MAX=", mr.max_uv); wki(&o, ",PP=", mr.pp_uv); wki(&o, ",MEAN=", mr.mean_uv); wki(&o, ",DC=", mr.dc_uv); wki(&o, ",RMS=", mr.rms_uv);
+    if (mr.valid & MV_ACRMS) wki(&o, ",ACRMS=", mr.acrms_uv); else ws(&o, ",ACRMS=NA");
+    wk(&o, ",NAV_STALE=", in.nav_stale); ws(&o, "\n"); dso_snap_release(p->snaps); text_done(p, &o);
+}
 static void cmd_set(struct dso_proto *p)
 {
     struct dso_info in; struct w o = { p->buf, p->buf + DSO_BUF, 0 };
@@ -195,7 +229,7 @@ static void handle(struct dso_proto *p, char *l)
     if (*c == ',') { *c = 0; a1 = c + 1; for (c = a1; *c && *c != ','; c++) { } if (*c == ',') { *c = 0; a2 = c + 1; } }
     p->n_cmd++;
     if (eq(l, "#VER") && !a1) { reply(p, "#OK,V10-NATIVE R25 PROTO=2 EXPERIMENTAL\n"); return; }          /* distinct from the modified-stock string "V2.0.5-III G3-USB-0.2 EXPERIMENTAL" */
-    if (eq(l, "#CAPS") && !a1) { reply(p, "#OK,CAPS,PROTO=2,FW=V10-NATIVE-R25,CMDS=VER|CAPS|STATUS|FREQ?|REC?|REC|AUTO?|SET?|MEAS|WAV2|WAV3|FREEZE|UNFREEZE|KEY|RUN|STOP|SINGLE|TB|CHSEL|CHMODE|RANGE|POS|CPL|TRIG|HPOS|ZPAN,WAV3=1,WAV2=1,ROLL=WAV2|MEAS,ROLLRAW=0,ENC=U8OFF128,MAXCNT=3000,ZOOM2=WAV2:2,INTERPRAW=0,FREQ=RAW-READONLY,REC=READONLY,GEN=STATUS-ONLY,DENIED=KEY|GEN|AUTO,UNSUPPORTED=MODE|MEM|FLASH|FPGA|CAL|RAWROLL\n"); return; }
+    if (eq(l, "#CAPS") && !a1) { reply(p, "#OK,CAPS,PROTO=2,FW=V10-NATIVE-R25,CMDS=VER|CAPS|STATUS|FREQ?|REC?|REC|AUTO?|SET?|MEAS|WAV2|WAV3|FREEZE|UNFREEZE|KEY|RUN|STOP|SINGLE|TB|CHSEL|CHMODE|RANGE|POS|CPL|TRIG|HPOS|ZPAN|CUR?|MEASX,WAV3=1,WAV2=1,ROLL=WAV2|MEAS,ROLLRAW=0,ENC=U8OFF128,MAXCNT=3000,ZOOM2=WAV2:2,INTERPRAW=0,FREQ=RAW-READONLY,REC=READONLY,GEN=STATUS-ONLY,DENIED=KEY|GEN|AUTO,UNSUPPORTED=MODE|MEM|FLASH|FPGA|CAL|RAWROLL\n"); return; }
     if (eq(l, "#STATUS") && !a1) { cmd_status(p); return; }
     if (eq(l, "#AUTO?") && !a1) { cmd_auto(p); return; }
     if (eq(l, "#AUTO")) { reply(p, "#ERR,DENIED\n"); return; }          /* R22: AUTO is local-key only */
@@ -206,6 +240,8 @@ static void handle(struct dso_proto *p, char *l)
     if (eq(l, "#GEN")) { reply(p, "#ERR,DENIED\n"); return; }                /* no remote generator control in R17 */
     if (eq(l, "#SET?") && !a1) { cmd_set(p); return; }
     if (eq(l, "#MEAS") && !a2) { cmd_meas(p, a1); return; }
+    if (eq(l, "#MEASX") && !a2) { cmd_measx(p, a1); return; }
+    if (eq(l, "#CUR?") && !a1) { cmd_cur(p); return; }
     if (eq(l, "#WAV3")) { cmd_wave3(p, a1, a2); return; }
     if (eq(l, "#WAV2")) { cmd_wave2(p, a1, a2); return; }
     if (eq(l, "#FREEZE") && !a1) { reply(p, dso_snap_freeze(p->snaps) ? "#ERR,UNAVAILABLE,NODATA\n" : "#OK\n"); return; }

@@ -5,7 +5,7 @@ int app_init(struct app *a, const struct fpga_ops *o)
 {
     uint32_t v = 0; int r;
     uint8_t *p = (uint8_t *)a; for (unsigned i = 0; i < sizeof *a; i++) p[i] = 0;
-    acq_session_init(&a->ses, o, a->bufA, APP_BUF, a->bufB, APP_BUF);
+    acq_session_init(&a->ses, o, a->bufA, APP_BUF, a->bufB, APP_BUF); cursor_init(&a->cur);
     a->phase = APP_BOOT; a->fq_state = 3; app_gen_reset(a);
     if ((r = acq_cmd_init(o))) { a->phase = APP_FAULT; a->last_err = r; a->faults++; return r; }   /* stock 0x800155D4: fpga_cmd_init (reg1=1) right after SPI init, before settings */
     if ((r = o->reg_write(0x11, APP_LINK_TEST_WORD)) || (r = o->reg_read(0x11, &v))) { a->phase = APP_FAULT; a->last_err = r; a->faults++; return r; }
@@ -310,7 +310,7 @@ static int step_trig(struct app *a)
         if (a->img[0xEF] == 1 && a->img[0xED] == 0) { r = fast_capture(a); a->st.valid = 0; a->nom.valid = 0; a->td_err = -1; }   /* R23: resampled path; native raw-sample statistics are not computed on resampled data */
         else { a->fi_valid = 0; r = acq_session_capture(&a->ses); }
         if (r) { a->last_err = r; a->faults++; a->st.valid = 0; a->wf_valid = 0; if (a->ses.state == ACQ_FAULT) a->phase = APP_FAULT; return r; }
-        a->frames++; if (!a->fi_valid) stats(a); (void)build_waveform(a, 0); if (a->phase == APP_FAULT) return a->last_err; (void)build_zoom(a); if (a->phase == APP_FAULT) return a->last_err; stock_meas(a); app_freq_poll(a);
+        a->frames++; a->nav_stale = 0; if (!a->fi_valid) stats(a); (void)build_waveform(a, 0); if (a->phase == APP_FAULT) return a->last_err; (void)build_zoom(a); if (a->phase == APP_FAULT) return a->last_err; stock_meas(a); app_freq_poll(a);
         if (a->on_capture) a->on_capture(a->on_capture_ctx, a);
     }
     return FPGA_OK;
@@ -369,6 +369,71 @@ static int pos_adjust(uint8_t *s, int ch, int dir, int fine)
     if (s[0] == 0) p32s(s, so, g32s(s, so) + dir * step);
     return 0;
 }
+int app_cursor_geom(const struct app *a, struct cur_geom *g)
+{
+    const unsigned ch = a ? a->cur.ch : 0; uint8_t pv;
+    if (!a || !g || !a->wf_valid || (ch == 1 && a->img[2] != 1) || a->img[0xEF] == 2) return -1;
+    pv = a->img[ch ? 0xB5 : 0x75];
+    g->vdiv_uv = (int32_t)rdw(a->img + (ch ? 0x90 : 0x4C)); g->pos_uv = (int64_t)rd64i(a->img + (ch ? 0x98 : 0x58));    /* live position = where the displayed ground sits (RUN: hardware offset; STOP: display offset follows, I) */
+    g->probe_x = pv == 1 ? 10u : pv == 2 ? 100u : 1u; g->tb_ns = rd64i(a->img + 0x18);
+    g->timing_ok = (uint8_t)(!a->ses.rec.partial && !(a->img[0xED] && a->img[0xE0]));
+    return 0;
+}
+int app_meas_native(const struct app *a, unsigned ch, struct meas_res *r)
+{
+    struct meas_src s; uint32_t n = 0; const uint8_t *d;
+    if (!a || !r || ch > 1u) return MIF_ERR_ARG;
+    r->valid = 0;
+    if (ch == 1u && a->img[2] != 1) return MIF_ERR_EMPTY;
+    if (!(d = acq_session_samples(&a->ses, ch, &n))) return a->fi_valid ? MIF_ERR_BASIS : MIF_ERR_EMPTY;      /* resampled capture: never measured as raw */
+    if (a->wf_epoch != a->set_epoch || !a->wf_valid) return MIF_ERR_STALE;                                    /* settings changed since the capture: the stored voltage conversion no longer applies */
+    s.capture_id = a->ses.rec.seq; s.epoch = a->set_epoch; s.channel = (uint8_t)ch; s.repr = MS_U8_OFF128; s.basis = a->ses.rec.interp ? MB_RESAMPLED : MB_RAW;
+    s.cal = a->nvm_cal_state == NVM_CAL_RECORD_UNVERIFIED ? MC_RECORD_UNVERIFIED : a->nvm_cal_state == NVM_CAL_DEFAULT_SETTINGS ? MC_DEFAULT : MC_UNKNOWN;
+    s.partial = a->ses.rec.partial; s.roll = a->ses.rec.roll; s.d = d; s.n = n; s.tb_ns = rd64i(a->img + 0x18); s.sample_period_ps = 0;      /* sample period is not established (s[0xD0] semantics unverified): no time quantity is derived here */
+    s.vdiv_uv = (int32_t)rdw(a->img + (ch ? 0x90 : 0x4C)); s.pos_uv = (int64_t)rd64i(a->img + (a->img[0] ? (ch ? 0x98 : 0x58) : (ch ? 0xC0 : 0x80)));
+    return meas_native_compute(&s, r);
+}
+/* ---- FW-DEV-02 stopped-view navigation (stock STOP path of handler 0x8001425C writes s[0x28]; consumers: derivation T1/T2/X1 -> s[0x30], s[0xE0], s[0xE2], s[0xE4]) ----
+ * Stock re-reads the FPGA ring at the new ring start at its normal cadence regardless of RUN/STOP. Native: derive on a trial copy of the state, then rebuild the display with the SAME
+ * ring max/min read-out used after every capture (config writes + burst read, no START/ARM, 'acq_read_maxmin_cfg'), and only then commit. The retained capture (session buffers, rec.seq, stats,
+ * snapshot identity, set_epoch) is never replaced or invalidated: the displayed window moves, the capture does not. Hardware errors fault the session like every other transfer. */
+static int hpos_limit(const uint8_t *s, int64_t *lim)
+{
+    uint64_t n = rd64i(s + 8), rate = rd64i(s + 0xD0);
+    if (n < 100u || n > 0xFFFFFFu || rate == 0u) return -1;                                           /* stock divides unchecked; degenerate geometry is refused natively */
+    *lim = (int64_t)((n - 100u) / 2u) * (int64_t)(1000000000000ull / rate); return 0;                 /* ((s8-100)/2 samples) * (1e12/s[0xD0]) ps, Unicorn-equal */
+}
+static int nav_stop(struct app *a, int64_t new28)
+{
+    uint8_t keep[ACQ_SET_IMG]; struct acq_settings sset = a->set; struct acq_derive_ram sram = a->ram; struct acq_derive_notes sn = a->notes; struct acq_cfg ocfg = a->ses.cfg; int r;
+    if (a->ses.state != ACQ_READY || !a->wf_valid || a->wf_epoch != a->set_epoch || a->wf_src != 1 || a->img[0xEF] != 0 || a->img[0xF4] != 0 || a->img[0xED] != 0) return APP_ERR_GATED;
+    for (unsigned i = 0; i < ACQ_SET_IMG; i++) keep[i] = a->img[i];
+    p64s(a->img, 0x28, new28);
+    if ((r = acq_settings_refresh(a->img, &a->ram, &a->notes))) goto fail;
+    acq_settings_view(a->img, &a->set); a->set.cfg.trig_wrap = a->ram.w8; a->set.rate_from_image = 0;
+    a->ses.cfg.ring_tail = a->set.cfg.ring_tail; a->ses.cfg.win_first = a->set.cfg.win_first; a->ses.cfg.win_last = a->set.cfg.win_last; a->ses.cfg.mult_bits = a->set.cfg.mult_bits;
+    if (build_waveform(a, 0) || !a->wf_valid) { r = a->wf_err ? a->wf_err : APP_ERR_GATED; goto fail; }
+    a->wf_epoch = a->set_epoch; a->nav_gen++; a->nav_stale = 1; a->zoom_valid = 0;                 /* second view (if any) rebuilt from the ring on the next pass */
+    if (a->img[0x145]) (void)build_zoom(a);
+    return 0;
+fail:
+    for (unsigned i = 0; i < ACQ_SET_IMG; i++) a->img[i] = keep[i];
+    a->set = sset; a->ram = sram; a->notes = sn; a->ses.cfg = ocfg;
+    if (a->phase != APP_FAULT) { a->wf_valid = 0; }                                                    /* a failed rebuild never leaves a half-built trace published */
+    return r;
+}
+static int cursor_ctl(struct app *a, unsigned item, int dir)
+{
+    int r;
+    if (a->rv_valid) return APP_ERR_GATED;                                                             /* saved-record viewer owns the screen */
+    switch (item) {
+    case CTL_CUR_VIS: r = cursor_vis(&a->cur, dir); break;
+    case CTL_CUR_SEL: r = cursor_select(&a->cur, dir); break;
+    case CTL_CUR_MOVE: r = cursor_move(&a->cur, dir, a->img[0x140] == 1 ? 1u : 5u); break;
+    default: r = cursor_channel(&a->cur, dir, a->img[2] == 1); break;
+    }
+    return r == CUR_OK ? 0 : r == CUR_ERR_LIMIT ? APP_ERR_CTL_LIMIT : APP_ERR_GATED;
+}
 int app_ctl_adjust(struct app *a, unsigned item, int dir)
 {
     if (!a || a->phase != APP_RUN || !a->use_trig || (dir != 1 && dir != -1)) return APP_ERR_GATED;
@@ -395,16 +460,30 @@ int app_ctl_adjust(struct app *a, unsigned item, int dir)
     case CTL_A_PROBE: case CTL_B_PROBE: {                                                            /* stock keys 0x42/0x43: s[0x75]/s[0xB5] cycle 0->1->2->0 (1X/10X/100X); stock consumers are display formatters only (no FPGA/trigger/engine use found): RAM write, no re-derivation */
         unsigned o = item == CTL_A_PROBE ? 0x75u : 0xB5u; if (item == CTL_B_PROBE && s[2] != 1) { r = APP_ERR_GATED; break; }
         s[o] = (uint8_t)(s[o] >= 2 ? 0 : s[o] + 1); return 0; }
-    case CTL_H_POS: {                                                                                  /* stock logical keys 6/8 (handler 0x800145B8): RUN writes s[0x20] by tb*1000/10 ps (equal to the native step), STOP writes s[0x28] (not implemented natively); physical keys unresolved; units ps (derive: P1 = tb*6000), clamp +-6 divisions */
-        uint64_t tb = (uint64_t)g64s(s, 0x18); int64_t U = (int64_t)(tb * 6000u), cur = g64s(s, 0x20) + (int64_t)dir * (int64_t)(tb * 100u);
-        if (cur > U || cur < -U) { r = APP_ERR_CTL_LIMIT; break; } p64s(s, 0x20, cur); break; }
-    case CTL_ZPAN: {                                                                                   /* FW-DEV-01: native control of the stock zoom offset s[0x148] (see zoom_auto.h); RUN only: the zoom view is rebuilt from the FPGA ring at each completed capture, a stopped re-read is not established */
+    case CTL_H_POS: {                                                                                  /* stock logical keys 6/8 (handler 0x8001425C, Unicorn-equal on 1500 images, FW-DEV-02): RUN/SINGLE key 8 s[0x20] += step, key 6 -= step; STOP inverted (key 8 s[0x28] -= step) (dir +1 = stock key 6, -1 = key 8); zoom active -> the same keys pan s[0x148] instead */
+        int64_t cur, st, lim, nv; int sg; unsigned off = s[0] ? 0x20u : 0x28u;
+        if (s[0x145]) { r = APP_ERR_GATED; break; }                                                    /* zoom: use CTL_ZPAN (stock: same key, other target) */
+        if (s[0] != 0 && s[0xED] != 0) { r = APP_ERR_GATED; break; }                                    /* stock: roll with zoom off ignores the key */
+        if (hpos_limit(s, &lim)) { r = APP_ERR_GATED; break; }
+        st = (int64_t)(rd64i(s + 0x18) * 1000u) / (s[0x140] == 1 ? 25 : 10);                           /* tb*1000/10 ps (tb*1000/25 while s[0x140]==1) */
+        sg = s[0] ? -dir : dir; cur = g64s(s, off); nv = cur + sg * st;
+        if (sg > 0 ? !(nv < lim) : !(nv > -lim)) { nv = sg > 0 ? lim : -lim; a->popup = 1; if (nv == cur) { r = APP_ERR_CTL_LIMIT; break; } }   /* stock: clamp + "Limit"; an unchanged value is a refused change */
+        if (s[0] == 0) { r = nav_stop(a, nv); if (r) break; return 0; }                                /* stopped view: retained capture, no settings transaction, no re-arm */
+        p64s(s, 0x20, nv); break; }
+    case CTL_ZPAN: {                                                                                   /* FW-DEV-01/02: stock handler 0x8001425C pans s[0x148] with the same keys in RUN and STOP (Unicorn-equal) */
         int z;
-        if (!s[0x145] || s[0] != 1) { r = APP_ERR_GATED; break; }
+        if (!s[0x145] || s[0] == 2) { r = APP_ERR_GATED; break; }
         z = zoom_pan(s, a->zst.s18_mirror, dir);
         if (z == ZOOM_PAN_NA) { r = APP_ERR_GATED; break; }
         if (z == ZOOM_PAN_LIMIT) { r = APP_ERR_CTL_LIMIT; break; }
+        if (s[0] == 0) {                                                                                 /* STOP: no further capture will rebuild the second view -> rebuild it NOW from the retained ring (config writes + read only, never START/ARM) */
+            if (a->ses.state != ACQ_READY || a->img[0xED] || a->img[0xEF] != 0 || a->img[0xF4] != 0) { r = APP_ERR_GATED; break; }
+            struct acq_capture keep = a->ses.rec;                                                                /* a zoom timebase in the resampled domain borrows the session (fast_begin clears rec.valid); the buffers are untouched, so the retained capture is restored as-is */
+            a->zoom_valid = 0; a->nav_gen++; (void)build_zoom(a); if (a->phase == APP_FAULT) return a->last_err;
+            if (a->ses.state == ACQ_READY) a->ses.rec = keep;
+            return 0; }
         epoch = 0; zp = 1; break; }
+    case CTL_CUR_VIS: case CTL_CUR_SEL: case CTL_CUR_MOVE: case CTL_CUR_CH: return cursor_ctl(a, item, dir);
     default: return APP_ERR_CTL_LIMIT;
     }
     if (r) { for (unsigned i = 0; i < ACQ_SET_IMG; i++) s[i] = old[i]; a->ctl_err = r; return r; }   /* a refused change leaves the image untouched (stock would clamp and show "Limit") */

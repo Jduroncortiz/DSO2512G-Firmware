@@ -13,3 +13,4 @@ Consolidated documents (this directory): `HARDWARE_ARCHITECTURE`, `FLASH_LAYOUT`
 - `FW_EMULATOR_HARDWARE_INTERFACE.md` — hardware interface reference for the separate emulator project
 - `FW_DEV_01_V9_V10_ARCHITECTURE.md` — V9/V10 comparative architecture
 - `FW_DEV_01_ROADMAP.md`, `FW_DEV_01_HANDOFF.md` — roadmap and technical handoff
+- `FW_DEV_02_HANDOFF.md` — FW-DEV-02 handoff (stopped navigation, cursors, native measurements); `FW_DEV_02_CAL01_QUANTIFICATION.md`; `FW_DEV_02_EMU02_RESPONSE.md` (layout fixes, acquisition readiness predicate)

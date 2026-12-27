@@ -33,9 +33,9 @@ Source documents: `V10_STOCK_FUNCTION_INVENTORY.md` (per-round detail), `V10_R25
 | Main scope keys (RUN/STOP 0xF, SINGLE 3, CH select 5, long-5 0x85) | `0x80013520` | `ctl_keys.c` | reconstructed | – | – | H (500 vectors) | not qualified |
 | Key 9 (`s[0x130]` toggle) | `0x80013520` case 9 | `ctl_main_key` case 9 exists, **not wired** in `app_key_event` | unresolved | consumer of `s[0x130]` unknown | consumer routine | H (toggle only) | not qualified |
 | Timebase / V-per-div / position / coupling / probe / trigger keys | `0x80014280`, `0x80013BA0`, `0x8001C48C` | `app_ctl_adjust` | reconstructed | key labels unproven; probe display-only as in stock | physical labels | H | not qualified |
-| Horizontal position (`s[0x20]` / `s[0x28]`) | key handler `0x800145B8` (logical codes 6/8, `0x800146B4` RUN: `s[0x20] ±= tb*1000/10` ps; `0x80014A8C` STOP: `s[0x28] ∓= …`) (S, static read) | `CTL_H_POS` (menu / `#HPOS`): RUN step equal, ±6 div | partial | STOP write of `s[0x28]` and the `s[0x140]==1` fine step (`/25`) not implemented; clamp wording of stock not decoded | physical keys for logical codes 6/8 | H | not qualified |
+| Horizontal position (`s[0x20]` / `s[0x28]`) | key handler `0x8001425C` (logical keys 6/8), **Unicorn-equal on 333 cases (251 RUN, 82 STOP, 0 mismatches, FW-DEV-02)**: step `s[0x18]*1000/10` ps (`/25` when `s[0x140]==1`); RUN key 8 `s[0x20] +=`, key 6 `-=`; STOP inverted on `s[0x28]`; clamp `±((s[8]−100)/2)·(1e12/s[0xD0])` ps with popup | `CTL_H_POS` (menu / `#HPOS`); `nav_stop` for STOP | reconstructed (RUN, STOP on the max/min ring-read path); native control path | STOP with `s[0xEF]!=0`, `s[0xF4]!=0` or roll: refused (data path not established) | physical keys for logical codes 6/8 | H (`test_r25_nav_host`, `test_r23_app_host`) + U (emulator-vs-model, local vectors only) | not qualified |
 | Zoom entry/exit | key `0x8D`, `0x8002239C` | `zoom_auto.c`, `app_zoom_key` | reconstructed | – | physical label of 0x8D | H (Unicorn-equal) | not qualified |
-| **Zoom pan (`s[0x148]`)** | consumer = derivation `0x800070F8` zoom pass (S); pan writer = key handler `0x800145B8`, logical codes 6/8 (S, static read; physical keys U) | `zoom_pan`, `CTL_ZPAN`, `#ZPAN` (**FW-DEV-01**) | partial | stock step `tbz*1000/10` ps (`/25` when `s[0x140]==1`), clamp `±(main−tbz)*6000` (stock `0x800144xx`), RUN only, native control path (menu / `#ZPAN`) | physical pan keys, Unicorn check of the handler, stopped-ring re-read (stock STOP path `0x80014A4C` writes `s[0x28]` instead) | H (131 checks, derivation consumer shown: ring start moves earlier for a positive step) | not qualified |
+| **Zoom pan (`s[0x148]`)** | key handler `0x8001425C`, keys 6/8; **Unicorn-equal on 793 cases, 0 mismatches (FW-DEV-02)**: step `floor(((tz·1000) mod 2^32)/10)` (`/25` when `s[0x140]==1`), tz = low 32 bits of timebase table entry `s[0x144]`; key 6 `+=`, key 8 `-=`; clamp `±((mirror−tz) mod 2^32)·6000` with popup; RUN and STOP identical, no other state changes | `zoom_pan`, `CTL_ZPAN`, `#ZPAN`; STOP rebuilds the second view from the retained ring without arming | reconstructed (RUN, STOP on the ring-read path) | native control path; STOP with a resampled/normal-sample zoom source is gated | physical pan keys | H + U | not qualified |
 | Menu (six stock pages) | `0x80005588`, handlers `0x80017E40`, `0x800188D8/9AC`, `0x80019304`, `0x8001800C`, `0x80017CB4`, `0x80018B34` | independent 19-item menu (now incl. "Z PAN*") | different | page contents not decoded | decode of stock page bodies | H (logic) | not qualified |
 | System / reset menu, overclock label | `Reset` `0x8001BBB0`, `0x80017E1C` | none | missing | – | persistent writes forbidden | – | – |
 | Amplitude cycle handler | `0x80018F38` | none | unresolved | – | analysis | – | – |
@@ -67,7 +67,7 @@ Source documents: `V10_STOCK_FUNCTION_INVENTORY.md` (per-round detail), `V10_R25
 | Zoom window indicator | `0x8002217C` (shades outside) | two edge lines | different | native drawing | – | H (arithmetic) | not qualified |
 | Stopped-waveform pan/zoom navigation | stock pan keys unresolved | **pan available in RUN only**; STOP **refused** | partial | STOP refused: stock ring re-read unproven | evidence for stopped re-read | H | not qualified |
 | Saved-waveform / image viewing | `Image view`, `Stop=`, `Exit` (`0x80012E38`) | read-only viewer: `saved_rec.c`, USB `#REC`; "SAVED RECORD … NOT LIVE" | partial | no local key navigation (stock dispatch not decoded) | stock key dispatch | H (15 checks) | not qualified |
-| Cursors | no stock label or handler found | none | unresolved | **not invented** | any stock evidence | – | – |
+| Cursors | no stock label or handler found | `cursor.c` (**FW-DEV-02, independent native design**) | native (category B) | **not invented** | any stock evidence | – | – |
 | Math, FFT, reference waveforms | no stock label found | none | unresolved | **not invented** | any stock evidence | – | – |
 
 ## 5. Measurements
@@ -80,7 +80,7 @@ Source documents: `V10_STOCK_FUNCTION_INVENTORY.md` (per-round detail), `V10_R25
 | Fallback nominal readout (when stock engines inactive) | none (native-only) | `meas_nominal_pos` (**FW-DEV-01**: now ground-referred) | different | nominal; no gain, no probe | – | H (17,451 checks) | not qualified |
 | Hardware frequency counter | `0x8000F3F0` | `freq_cnt.c` | reconstructed | raw count/gate only | unit/reference clock (U) | H | not qualified |
 | Probe attenuation | formatter `0x8001A600` (display-only ×10/×100) | `pmul` display | reconstructed | measurements and exports stay ADC-referred | – | H | not qualified |
-| Cursor readouts | none | none | unresolved | – | – | – | – |
+| Cursor readouts | none | `draw_cursor_text`, `#CUR?` (nominal geometry values) | native (category B/C) | – | – | – | – |
 
 ## 6. Calibration, settings, records, persistence
 
@@ -111,7 +111,8 @@ Source documents: `V10_STOCK_FUNCTION_INVENTORY.md` (per-round detail), `V10_R25
 ## 8. Summary counts (this matrix, rows with one class)
 reconstructed 30 · partial 7 · different 10 · unsupported 7 · missing 3 · unresolved 6 (63 rows). A row's class is the lowest common denominator of its sub-behaviours.
 
-## 9. What changed relative to R25-R1
+## 9. What changed relative to R25-R1 (FW-DEV-01 and FW-DEV-02)
+0. **FW-DEV-02:** horizontal position and zoom pan are now Unicorn-equal to the stock handler (step, direction, clamp, popup); STOP navigation implemented on the max/min ring-read path; native cursors; native measurement interface and `#MEASX`; menu grew to 23 items (`CUR SHOW`, `CUR SEL`, `CUR MOVE`, `CUR CH`). Counts in the first line of this section refer to FW-DEV-01; the rows above are updated in place.
 1. Zoom pan added (row "Zoom pan", partial; stopped navigation still blocked by missing stock evidence).
 2. Fallback nominal voltage readout now referred to ground (row "Fallback nominal readout").
 3. Menu grew from 18 to 19 items (`Z PAN*`); USB `#CAPS` lists `ZPAN`.

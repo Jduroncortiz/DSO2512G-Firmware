@@ -24,6 +24,8 @@
 #include "gen.h"
 #include "power.h"
 #include "auto_setup.h"
+#include "cursor.h"
+#include "meas_if.h"
 /* R15: stock measurement engines (0x80006AD4 / 0x800061AC / 0x800066C8) run on the captured sample buffer. valid: voltage engines ran (NOMINAL, calibration gain applied per stock, not physically validated);
  * tim: time results also computed (needs window geometry: G14 = 25000*n/window is INFERENCE, see R15 report). Stale after any settings change (compare wf_epoch). */
 struct app_stock_meas { uint8_t valid, tim, interp, tb_off;   /* R23: tb_off: s[0x78]/s[0xB8] & 0x1808 == 0 -> top/base engine not run (stock worker 0x8001747C) */
@@ -52,6 +54,7 @@ struct app {
     uint8_t fq_state; uint32_t fq_cnt, fq_gate, fq_polls; uint64_t fq_raw; struct wf_rec zwfa, zwfb; struct fi_work zfw; uint8_t zoom_valid, zoom_src; int zoom_err; uint32_t zoom_epoch, zoom_frames;   /* R23 zoom second view (stock builder 0x80022278, records 0x801B2F2C/0x801B33E2); src 1 envelope, 3 resampled */
     struct fi_work fw; struct fi_state fst; uint8_t fi_valid; int fi_err; uint32_t fi_epoch, fi_runs;   /* R23 fast-timebase (s[0xEF]==1): RESAMPLED display columns fw.outa/outb[0..299]; never raw samples */
     struct meas_nom nom; struct meas_td td; int td_err;   /* R14: NOMINAL (stock default scale, unvalidated) voltages and independent period/duty of the CH-A capture */
+    struct cur_state cur; uint32_t nav_gen; uint8_t nav_stale;   /* FW-DEV-02: native cursors (display-space state only); nav_gen counts stopped-view navigations of the RETAINED capture (the capture itself is never replaced), nav_stale = measurements/snapshot describe the capture window, not the navigated view */
     uint8_t img[ACQ_SET_IMG];       /* settings image (R10): flash blob when valid, else stock default constants */
     struct acq_settings set;
     uint32_t clk_w;                 /* stock RAM word 0x8009E2FC (initial stock value 250,000,000) */
@@ -80,7 +83,7 @@ struct app {
 };
 /* R14 controls. Items of the INDEPENDENT (native, not the stock six-page) menu; navigation keys follow stock evidence (key 2 menu toggle = s[0x131], 0x10/0x11 item next/prev,
  * 6/8 value up/down, 9 exit). Every change is transactional: derive + validate, then commit; failure leaves the old settings untouched. */
-enum app_ctl_item { CTL_RUNSTOP, CTL_TIMEBASE, CTL_CHMODE, CTL_A_RANGE, CTL_A_POS, CTL_A_COUPLING, CTL_B_RANGE, CTL_B_POS, CTL_B_COUPLING, CTL_SINGLE, CTL_CHSEL, CTL_TRIG_SRC, CTL_TRIG_MODE, CTL_TRIG_SLOPE, CTL_LEVEL_MODE, CTL_H_POS, CTL_A_PROBE, CTL_B_PROBE, CTL_ZPAN, CTL_COUNT };
+enum app_ctl_item { CTL_RUNSTOP, CTL_TIMEBASE, CTL_CHMODE, CTL_A_RANGE, CTL_A_POS, CTL_A_COUPLING, CTL_B_RANGE, CTL_B_POS, CTL_B_COUPLING, CTL_SINGLE, CTL_CHSEL, CTL_TRIG_SRC, CTL_TRIG_MODE, CTL_TRIG_SLOPE, CTL_LEVEL_MODE, CTL_H_POS, CTL_A_PROBE, CTL_B_PROBE, CTL_ZPAN, CTL_CUR_VIS, CTL_CUR_SEL, CTL_CUR_MOVE, CTL_CUR_CH, CTL_COUNT };
 int  app_ctl_adjust(struct app *a, unsigned item, int dir);     /* dir = +1 / -1; 0 on success, else error with settings unchanged */
 int  app_gen_key(struct app *a, uint32_t ev);                  /* R17: generator page keys (stock 0x80021584 map); returns 1 when consumed */
 void app_gen_reset(struct app *a);
@@ -122,6 +125,9 @@ enum app_nvm_set { APP_NVM_UNREAD = 0, APP_NVM_FLASH, APP_NVM_DEFAULT_MARKER, AP
 int  app_load_persistent(struct app *a, int (*rd)(uint32_t addr, uint8_t *buf, uint32_t len), uint32_t clk_w);
 int  app_set_hw(struct app *a, const struct fe_pd *pd, uint32_t (*now)(void));
 int  app_frontend_apply(struct app *a);                         /* fe_init (once) + reg 0x1A + CH-A (+ CH-B when s[2]==1), as stock 0x8000F9B0/0x80008BA0/0x800095FC */
+/* FW-DEV-02 */
+int  app_cursor_geom(const struct app *a, struct cur_geom *g);                     /* geometry of the DISPLAYED trace of cursor channel a->cur.ch: 0 ok, <0 not available */
+int  app_meas_native(const struct app *a, unsigned ch, struct meas_res *r);        /* native measurements (meas_if.h) of the retained RAW capture; MIF_* error when unavailable */
 int  app_set_mode(struct app *a, unsigned mode);                /* s[0]: 0 STOP, 1 RUN, 2 SINGLE; restarts acquisition like a settings change */
 int  app_step(struct app *a);                                  /* one bounded scheduler tick: capture when RUN, no-op in NO_CONFIG/FAULT */
 int  app_clear_fault(struct app *a);

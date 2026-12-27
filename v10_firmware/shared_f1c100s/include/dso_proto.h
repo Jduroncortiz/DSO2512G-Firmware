@@ -5,10 +5,11 @@
 #define DSO_PROTO_H
 #include <stdint.h>
 #include "dso_snap.h"
+#include "cursor.h"
 #define DSO_LINE_MAX 96u
 #define DSO_BUF 704u
 enum dso_ctl_item { DSO_CTL_RUNSTOP = 0, DSO_CTL_TIMEBASE, DSO_CTL_CHMODE, DSO_CTL_A_RANGE, DSO_CTL_A_POS, DSO_CTL_A_CPL, DSO_CTL_B_RANGE, DSO_CTL_B_POS, DSO_CTL_B_CPL,
-                    DSO_CTL_SINGLE, DSO_CTL_CHSEL, DSO_CTL_TRIG_SRC, DSO_CTL_TRIG_SWEEP, DSO_CTL_TRIG_SLOPE, DSO_CTL_LEVEL_MODE, DSO_CTL_H_POS, DSO_CTL_A_PROBE, DSO_CTL_B_PROBE, DSO_CTL_ZPAN, DSO_CTL_COUNT };   /* same order as app_ctl_item */
+                    DSO_CTL_SINGLE, DSO_CTL_CHSEL, DSO_CTL_TRIG_SRC, DSO_CTL_TRIG_SWEEP, DSO_CTL_TRIG_SLOPE, DSO_CTL_LEVEL_MODE, DSO_CTL_H_POS, DSO_CTL_A_PROBE, DSO_CTL_B_PROBE, DSO_CTL_ZPAN, DSO_CTL_CUR_VIS, DSO_CTL_CUR_SEL, DSO_CTL_CUR_MOVE, DSO_CTL_CUR_CH, DSO_CTL_COUNT };   /* same order as app_ctl_item */
 enum dso_ctl_res { DSO_RES_OK = 0, DSO_RES_LIMIT, DSO_RES_GATED, DSO_RES_REFUSED, DSO_RES_UNSUPPORTED };
 struct dso_info {
     uint32_t boot_ms, key_last; uint8_t pk_req; uint32_t pk_short, pk_long;   /* R24 */
@@ -18,6 +19,7 @@ struct dso_info {
     uint8_t run, mode, chmode, sel, tb_idx, a_vidx, b_vidx, a_cpl, b_cpl, trig_src, trig_sweep, trig_slope, trig_lvl, fe_ready, cal_state, roll, link_ok;
     uint8_t zoom, ztb;   /* R23 zoom (s[0x145], s[0x144]) */
     uint8_t fq_state; uint32_t fq_cnt, fq_gate, fq_polls; uint64_t fq_raw;   /* R24: stock FPGA counter regs 0x18/0x19 read-out (state 0 busy, 1 valid, 2 invalid, 3 unavailable/not read); raw stock fixed-point value, unit UNKNOWN */
+    struct cur_state cur; struct cur_geom cg; uint8_t cg_ok; uint32_t nav_gen; uint8_t nav_stale; int64_t spos_ps;   /* FW-DEV-02: cursor state + geometry of the displayed trace (cg_ok = 0: no displayed trace / channel absent), stopped-view navigation counter and s[0x28] */
     uint8_t limit;    /* R24: s[0xEF]==2 (Limit): no display record is built (stock 0x800121F4 returns) */
     uint8_t interp;   /* R23: s[0xEF]==1 resampled display path active */
     uint8_t auto_st, auto_stage, auto_iter, auto_hold; uint32_t auto_runs; int32_t auto_err;   /* R22 read-only AUTO status (no remote activation) */

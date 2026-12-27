@@ -58,6 +58,29 @@ int app_view_zoom_window(const struct app *a, int *l, int *rr)
     *l = 150 + (int)off - (int)w; *rr = 150 + (int)off + (int)w; if (*l < 0) *l = 0; if (*rr > (int)PW - 1) *rr = (int)PW - 1;
     return 0;
 }
+/* FW-DEV-02 cursor overlay on a main-view panel: display-space lines (code c -> row 255-c, same scaling as the trace), selected cursor brighter. Pure drawing: no state change. */
+static int draw_cursors(const struct app *a, const struct lcd_backend *b, int py, int ph)
+{
+    int r; const struct cur_state *c = &a->cur;
+    for (unsigned k = 0; k < 4; k++) {
+        uint16_t col = k == c->sel ? 0xFFFF : 0xFC10;
+        if (k < 2 && (c->vis & CUR_VIS_V)) { if ((r = gfx_hline(b, PX, py + (255 - (int)c->v[k]) * ph / 256, PW, col))) return r; }
+        else if (k >= 2 && (c->vis & CUR_VIS_T)) { if ((r = gfx_vline(b, PX + (int)c->t[k - 2u], py, ph, col))) return r; }
+    }
+    return 0;
+}
+static int draw_cursor_text(const struct app *a, const struct lcd_backend *b)
+{
+    struct cur_geom g; struct cur_out q; char m[64], t[20], *o = m; int y = PY + PH - 34, r;
+    if (!a->cur.vis || app_cursor_geom(a, &g) || cursor_eval(&a->cur, &g, &q)) return 0;
+    o = cat(o, a->cur.ch ? "CUR B " : "CUR A "); o = cat(o, "NOMINAL");
+    if (a->cur.vis & CUR_VIS_V) { if (q.v_ok) { o = cat(o, " DV "); meas_fmt_uv(t, q.dv_tip_uv); o = cat(o, t); } else o = cat(o, " DV N/A"); }
+    *o = 0; if ((r = gfx_text(b, PX + 4, y, m, 1, 0xFFFF, 0x0000)) < 0) return r;
+    o = m;
+    if (a->cur.vis & CUR_VIS_T) { if (q.t_ok) { o = cat(o, "DT "); meas_fmt_ps(t, q.dt_ps); o = cat(o, t); if (q.inv_ok) { o = cat(o, " 1/DT "); meas_fmt_mhz(t, q.inv_mhz); o = cat(o, t); } } else o = cat(o, "DT N/A"); }
+    *o = 0; if (m[0] && (r = gfx_text(b, PX + 4, y + 9, m, 1, 0xFFFF, 0x0000)) < 0) return r;
+    return 0;
+}
 static int draw_wave(const struct app *a, const struct lcd_backend *b)
 {
     int r; static const uint16_t colv[2] = { 0xFFE0, 0x07FF }, cold[2] = { 0x7BEF, 0x4A69 }, colz[2] = { 0xAFE5, 0x7FFF }; const uint16_t *col = a->wf_epoch == a->set_epoch ? colv : cold;   /* retained (stale-settings) traces are dimmed */
@@ -70,12 +93,14 @@ static int draw_wave(const struct app *a, const struct lcd_backend *b)
     if (zoom) {                                                                                        /* R24 native layout: main view above, zoom second view (stock 0x80022278 record set) below */
         const int h = 76;
         if ((r = draw_panel(b, PY, h, &a->wfa, &a->wfb, a->img[2] != 0, first, last, col))) return r;
+        if ((r = draw_cursors(a, b, PY, h))) return r;
         { int zl, zr; if (!app_view_zoom_window(a, &zl, &zr)) { if ((r = gfx_vline(b, PX + zl, PY, h, 0x5C1F)) || (r = gfx_vline(b, PX + zr, PY, h, 0x5C1F))) return r; } }
         if ((r = draw_panel(b, PY + h + 8, h, &a->zwfa, &a->zwfb, a->img[2] != 0, 0, WF_COLS - 1, colz))) return r;
         if ((r = gfx_text(b, PX + 4, PY + 2, "MAIN", 1, 0xFFFF, 0x0000)) < 0) return r;
         return gfx_text(b, PX + 4, PY + h + 10, "ZOOM", 1, 0xAFE5, 0x0000) < 0 ? -1 : 0;
     }
     if ((r = draw_panel(b, PY, PH, &a->wfa, &a->wfb, a->img[2] != 0, first, last, col))) return r;
+    if ((r = draw_cursors(a, b, PY, PH)) || (r = draw_cursor_text(a, b))) return r;
     if (a->img[0x145]) { if ((r = gfx_text(b, PX + 4, PY + PH - 22, a->zoom_err ? "ZOOM: NO SECOND VIEW" : "ZOOM: WAITING FOR CAPTURE", 1, 0xFD20, 0x0000)) < 0) return r; }
     { /* trigger marker (INFERENCE I): the capture starts s[0x30] samples before the trigger (acq_ring_start = head - tail), so the trigger sits at column tail/fm */
         uint32_t q, tail = (uint32_t)a->img[0x30] | (uint32_t)a->img[0x31] << 8 | (uint32_t)a->img[0x32] << 16 | (uint32_t)a->img[0x33] << 24, fm = (uint32_t)a->img[0xE4] | (uint32_t)a->img[0xE5] << 8 | (uint32_t)a->img[0xE6] << 16 | (uint32_t)a->img[0xE7] << 24;
@@ -85,7 +110,7 @@ static int draw_wave(const struct app *a, const struct lcd_backend *b)
 }
 static int draw_menu(const struct app *a, const struct lcd_backend *b)
 {
-    static const char *const nm[CTL_COUNT] = { "RUN/STOP", "TIMEBASE", "CHANNELS", "A RANGE", "A POS", "A CPL", "B RANGE", "B POS", "B CPL", "SINGLE", "SEL CH", "TRG SRC", "TRG MODE", "TRG SLOPE", "LVL MODE", "H POS*", "A PROBE", "B PROBE", "Z PAN*" };
+    static const char *const nm[CTL_COUNT] = { "RUN/STOP", "TIMEBASE", "CHANNELS", "A RANGE", "A POS", "A CPL", "B RANGE", "B POS", "B CPL", "SINGLE", "SEL CH", "TRG SRC", "TRG MODE", "TRG SLOPE", "LVL MODE", "H POS*", "A PROBE", "B PROBE", "Z PAN*", "CUR SHOW", "CUR SEL", "CUR MOVE", "CUR CH" };
     char m[40], *o; int r; const uint8_t *s = a->img;
     if ((r = lcd_fill_rect(b, PX + 150, PY + 2, 148, 9 * CTL_COUNT + 4, 0x0000))) return r;
     for (unsigned i = 0; i < CTL_COUNT; i++) {
@@ -107,6 +132,10 @@ static int draw_menu(const struct app *a, const struct lcd_backend *b)
         case CTL_TRIG_SLOPE: o = cat(o, s[0x42] ? "Fall" : "Rise"); break;
         case CTL_LEVEL_MODE: o = cat(o, s[0x43] ? "Manual" : "Auto"); break;
         case CTL_ZPAN: if (!s[0x145]) { o = cat(o, "(no zoom)"); break; } { int64_t h = 0; for (int k = 7; k >= 0; k--) h = (int64_t)((uint64_t)h << 8 | s[0x148 + k]); o = s32s(o, (int32_t)(h / 1000)); o = cat(o, "ns"); } break;
+        case CTL_CUR_VIS: o = cat(o, a->cur.vis == CUR_VIS_OFF ? "OFF" : a->cur.vis == CUR_VIS_V ? "V" : a->cur.vis == CUR_VIS_T ? "T" : "V+T"); break;
+        case CTL_CUR_SEL: o = cat(o, a->cur.vis ? (a->cur.sel == CUR_V1 ? "V1" : a->cur.sel == CUR_V2 ? "V2" : a->cur.sel == CUR_T1 ? "T1" : "T2") : "-"); break;
+        case CTL_CUR_MOVE: if (!a->cur.vis) { o = cat(o, "-"); break; } o = u32s(o, a->cur.sel < 2 ? a->cur.v[a->cur.sel] : a->cur.t[a->cur.sel - 2u]); break;
+        case CTL_CUR_CH: o = cat(o, a->cur.ch ? "B" : "A"); break;
         default: { int64_t h = 0; for (int k = 7; k >= 0; k--) h = (int64_t)((uint64_t)h << 8 | s[0x20 + k]); o = s32s(o, (int32_t)(h / 1000)); o = cat(o, "ns"); break; }
         }
         *o = 0;
@@ -134,12 +163,12 @@ int app_view_draw(const struct app *a, const struct lcd_backend *b)
     char m[56], *o = m; int r;
     o = cat(o, ph[a->phase]);
     if (a->phase == APP_RUN && a->use_trig) o = cat(o, !a->fe_ready ? " GATED" : a->img[0] == 2 ? " SGL" : a->img[0] == 1 ? " RUN" : " STOP");
-    o = cat(o, " F"); o = u32s(o, a->frames); o = cat(o, " E"); o = s32s(o, a->last_err); *o = 0;
+    *o = 0;                                                                                  /* FW-DEV-02 (EMU-02 finding): phase + mode only at scale 2 (<= 9 chars = 108 px) so it can never reach the scale label at x = 150; the F/E counters moved to the status line below */
     if ((r = lcd_fill_rect(b, 0, 0, LCD_W, 22, 0x0000))) return r;
     if ((r = gfx_text(b, 4, 4, m, 2, a->phase == APP_FAULT ? 0xF800 : 0xFFFF, 0x0000)) < 0) return r;
     if (a->cfg_reason == 0 && a->phase != APP_BOOT && a->set.rate_d) { char t[40]; *scale_txt(t, a) = 0; if ((r = gfx_text(b, 150, 4, t, 1, 0x07FF, 0x0000)) < 0) return r; }
     if (a->phase == APP_RUN && a->use_trig) { const uint8_t *s = a->img; char t[48]; o = t; o = cat(o, "SEL "); o = cat(o, s[2] == 1 && s[0x12E] ? "CH2" : "CH1"); o = cat(o, " TRG "); o = cat(o, s[2] == 1 && s[0x40] ? "CH2 " : "CH1 "); o = cat(o, s[0x41] ? "normal " : "Auto "); o = cat(o, s[0x42] ? "Fall " : "Rise "); o = cat(o, s[0x43] ? "Man" : "AutoLvl"); *o = 0; if ((r = gfx_text(b, 150, 13, t, 1, 0xFFFF, 0x0000)) < 0) return r; }
-    if (a->img[0x145]) { char t[32], *q = t; q = cat(q, "ZOOM TB "); q = u32s(q, a->img[0x14]); q = cat(q, ">"); q = u32s(q, a->img[0x144]); *q = 0; if ((r = gfx_text(b, 250, 14, t, 1, 0xAFE5, 0x0000)) < 0) return r; }   /* R24: zoom active: main -> second-view timebase index (stock s[0x14], s[0x144]) */
+    if (a->img[0x145]) { char t[32], *q = t; q = cat(q, "ZM "); q = u32s(q, a->img[0x14]); q = cat(q, ">"); q = u32s(q, a->img[0x144]); *q = 0; if ((r = gfx_text(b, 262, 4, t, 1, 0xAFE5, 0x0000)) < 0) return r; }   /* R24: zoom active: main -> second-view timebase index (stock s[0x14], s[0x144]); FW-DEV-02: moved to (262,4) and shortened - at (250,14) it overlapped the trigger text (x 150..314, y 13..19) */
     if (a->rv_valid) { if ((r = draw_rec(a, b))) return r; }
     else if ((r = draw_wave(a, b))) return r;
     if (a->img[0x131] & 1) { if ((r = draw_menu(a, b))) return r; }
@@ -149,6 +178,8 @@ int app_view_draw(const struct app *a, const struct lcd_backend *b)
     if (a->img[0xEF] == 2 && (r = gfx_text(b, PX + 4, PY + 4, "LIMIT: TIMEBASE BEYOND SAMPLING", 1, 0xF800, 0x0000)) < 0) return r;
     o = m; o = cat(o, "RAW/NOMINAL, NOT VALIDATED  SRC "); o = cat(o, a->wf_src == 1 ? "ENV" : a->wf_src == 2 ? "BUF" : a->wf_src == 4 ? "NRM" : "-"); *o = 0;
     if ((r = gfx_text(b, 4, PY + PH + 6, m, 1, 0xFFE0, 0x0000)) < 0) return r;
+    { char c[40], *q = c; q = cat(q, "F"); q = u32s(q, a->frames); q = cat(q, " E"); q = s32s(q, a->last_err); *q = 0; c[17] = 0;   /* x = 216: right of the 35-character status text (ends x = 214), 104 px = 17 characters, longer values are cut */
+      if ((r = gfx_text(b, 216, PY + PH + 6, c, 1, 0xFFFF, 0x0000)) < 0) return r; }
     if (a->cfg_reason == 0 && a->phase != APP_BOOT) {
         int64_t va = (int64_t)(int32_t)((uint32_t)a->img[0x4C] | (uint32_t)a->img[0x4D] << 8 | (uint32_t)a->img[0x4E] << 16 | (uint32_t)a->img[0x4F] << 24);
         int64_t vb = (int64_t)(int32_t)((uint32_t)a->img[0x90] | (uint32_t)a->img[0x91] << 8 | (uint32_t)a->img[0x92] << 16 | (uint32_t)a->img[0x93] << 24);
@@ -157,24 +188,24 @@ int app_view_draw(const struct app *a, const struct lcd_backend *b)
     }
     o = m; o = cat(o, "SET "); o = cat(o, a->nvm_set_state == APP_NVM_FLASH ? "FLASH" : a->nvm_set_state == APP_NVM_DEFAULT_MARKER ? "DEFAULT" : a->nvm_set_state == APP_NVM_READ_ERROR ? "READ ERR" : "BUILTIN");
     o = cat(o, "  CAL "); o = cat(o, a->nvm_cal_state == NVM_CAL_RECORD_UNVERIFIED ? "REC UNVERIFIED" : a->nvm_cal_state == NVM_CAL_READ_ERROR ? "READ ERR" : "STOCK DEFAULT"); *o = 0;
-    if ((r = gfx_text(b, 4, PY + PH + 23, m, 1, 0xFD20, 0x0000)) < 0) return r;
+    if ((r = gfx_text(b, 4, PY + PH + 22, m, 1, 0xFD20, 0x0000)) < 0) return r;
     if (a->st.valid) { o = m; o = cat(o, "RAW MIN "); o = s32s(o, a->st.vmin); o = cat(o, " MAX "); o = s32s(o, a->st.vmax); o = cat(o, " SUM "); o = s32s(o, a->st.sum); o = cat(o, " PP "); o = u32s(o, (uint32_t)(a->st.vmax - a->st.vmin));
         if (a->sm[0].tim && a->sm[0].fq.freq > 0 && a->sm_epoch == a->set_epoch) { uint64_t f = (uint64_t)a->sm[0].fq.freq / 1000000u; o = cat(o, " F "); o = u32s(o, (uint32_t)f); o = cat(o, "HZ~ D "); o = u32s(o, a->sm[0].fq.duty_hi / 10u); o = cat(o, "%"); }   /* stock 0x800066C8 form; G14 geometry inferred -> NOMINAL (~) */
         else if (!a->td_err) { o = cat(o, " T "); o = u32s(o, a->td.period_q8 >> 8); o = cat(o, "."); o = u32s(o, ((a->td.period_q8 & 255u) * 10u) >> 8); o = cat(o, "SMP D "); o = u32s(o, a->td.duty_x10 / 10u); o = cat(o, "%"); }
         *o = 0;
-        if ((r = lcd_fill_rect(b, 0, PY + PH + 31, LCD_W, 9, 0x0000))) return r;
-        if ((r = gfx_text(b, 4, PY + PH + 32, m, 1, 0x07E0, 0x0000)) < 0) return r; }
+        if ((r = lcd_fill_rect(b, 0, PY + PH + 29, LCD_W, 9, 0x0000))) return r;
+        if ((r = gfx_text(b, 4, PY + PH + 30, m, 1, 0x07E0, 0x0000)) < 0) return r; }
     if (a->sm[0].valid && a->sm_epoch == a->set_epoch && a->wf_epoch == a->set_epoch) {
         const struct meas_stock_out *v = &a->sm[0].v; const struct meas_stock_tb *t = &a->sm[0].tb; char *q = m;
         q = cat(q, "STK PP "); q = volt_txt(q, (v->pp) * pmul(a, 0)); q = cat(q, " AVG "); q = volt_txt(q, (v->avg < 0 ? -v->avg : v->avg) * pmul(a, 0)); q = cat(q, " RMS "); q = volt_txt(q, (v->rms) * pmul(a, 0));
         if (!a->sm[0].tb_off) { q = cat(q, " TOP "); q = volt_txt(q, (t->top < 0 ? -t->top : t->top) * pmul(a, 0)); q = cat(q, " BAS "); q = volt_txt(q, (t->base < 0 ? -t->base : t->base) * pmul(a, 0)); } else q = cat(q, " TOP/BASE N/A");   /* R24: stock never runs the top/base engine with the reachable masks (7) */
         *q = 0;
-        if ((r = lcd_fill_rect(b, 0, PY + PH + 40, LCD_W, 9, 0x0000))) return r;
-        if ((r = gfx_text(b, 4, PY + PH + 41, m, 1, 0x07E0, 0x0000)) < 0) return r;
+        if ((r = lcd_fill_rect(b, 0, PY + PH + 37, LCD_W, 9, 0x0000))) return r;
+        if ((r = gfx_text(b, 4, PY + PH + 38, m, 1, 0x07E0, 0x0000)) < 0) return r;
     } else if (a->st.valid && a->st.n && a->wf_epoch == a->set_epoch && a->nom.valid) {
         char *q = m; q = cat(q, "NOM PP "); q = volt_txt(q, (a->nom.pp_uv) * pmul(a, 0)); q = cat(q, " AVG "); q = volt_txt(q, (a->nom.avg_uv < 0 ? -a->nom.avg_uv : a->nom.avg_uv) * pmul(a, 0)); q = cat(q, " RMS "); q = volt_txt(q, (a->nom.rms_uv) * pmul(a, 0)); q = cat(q, " AC "); q = volt_txt(q, a->nom.acrms_uv); *q = 0;
-        if ((r = lcd_fill_rect(b, 0, PY + PH + 40, LCD_W, 9, 0x0000))) return r;
-        if ((r = gfx_text(b, 4, PY + PH + 41, m, 1, 0x07E0, 0x0000)) < 0) return r;
+        if ((r = lcd_fill_rect(b, 0, PY + PH + 37, LCD_W, 9, 0x0000))) return r;
+        if ((r = gfx_text(b, 4, PY + PH + 38, m, 1, 0x07E0, 0x0000)) < 0) return r;
     }
     { static const char *const gn[8] = { "SINE", "SQUARE", "TRIANGLE", "SAW", "HALFSINE", "ABSSINE", "ROM(UNSUP)", "NOISE" };            /* R17 generator status line (local only; NOT electrically validated) */
       o = m; o = cat(o, "GEN "); o = cat(o, a->gen.fault ? "FAULT " : a->gen.cfg.enable ? "ON " : "OFF "); if (a->gen.out_state == GEN_OUT_UNKNOWN) o = cat(o, "OUT? "); else if (a->gen.out_state == GEN_OUT_UNCONFIRMED) o = cat(o, "(UNCONF) "); o = cat(o, gn[a->gen.cfg.type & 7u]); o = cat(o, " "); o = u32s(o, a->gen.cfg.freq01 / 10u); *o++ = '.'; o = u32s(o, a->gen.cfg.freq01 % 10u); o = cat(o, "HZ D"); o = u32s(o, a->gen.cfg.duty);

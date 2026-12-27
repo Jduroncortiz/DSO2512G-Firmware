@@ -154,3 +154,18 @@ If no capture ever completes the firmware stays in `LOOP`, draws the "no wavefor
 | front end and keys | `frontend.c`, `keypad.c` |
 | acquisition registers | `acq_ctrl.h`, `acq_settings.c`, `acq_trig.c`, `acq_session.c` |
 | USB | `usb_hw.h`, `usb_musb.c`, `usb_dev.c`, `usb_cdc.c`, `dso_proto.c` |
+
+## 13. FW-DEV-02 additions: stopped navigation, cursors, native measurements (minimum emulator capabilities)
+
+**Rule unchanged: the emulator adapts to the firmware; no firmware bypass exists or will be added for a peripheral model.**
+
+| Feature | What the firmware does on the hardware interface | Minimum model capability |
+|---|---|---|
+| Cursors (`cursor.c`, `app_view.c`, `#CUR?`) | **Nothing.** Cursor state lives in RAM; a cursor move performs **zero FPGA/SPI writes** and does not touch the settings image (host-tested: write counter stays 0). Drawing uses the same LCD path as the trace. | LCD only |
+| Native measurements (`meas_native.c`, `#MEASX`) | **Nothing.** Pure arithmetic on the retained CPU-side samples; refuses resampled (`s[0xEF]!=0`) and partial-roll captures | none |
+| Stopped navigation, H-POS (`CTL_H_POS` while `s[0]==0`) and stopped zoom pan (`CTL_ZPAN`) | Re-reads the **already captured FPGA ring** with a new window: per read pass, writes to regs `2, 3, 0x0B, 0x0C` and command `0x10` (LATCH), polls status (reg `0x0F`), then the max/min burst (`0x0A`, 2 passes, len ≤ 1000). **It never writes START (`0x40`) or any arm register and never starts a new acquisition.** Host test observed register-write mask `0x44A59EE` for the whole navigation (includes the shared setup writes; no `0x40` value, no write to reg 6). | A ring that **keeps its content while stopped** and returns stable max/min bytes for repeated reads at different start offsets; LATCH must not clear the ring |
+| Failure behaviour | A failed burst restores the previous view; a fault goes through the existing `APP_FAULT` path | return an error from `burst_read` to exercise it |
+
+Not established and therefore **refused** by the firmware (the emulator need not support them for these features): stopped navigation with the resampled path (`s[0xEF]!=0`), the normal-sample source (`s[0xF4]==1`), roll mode, and Limit mode.
+
+Stock evidence for the stopped-state behaviour: the stock main loop (`0x80015800–0x80015A60`) calls the worker `0x8001747C` at timer cadence regardless of RUN/STOP and reads the FPGA ring from `s[0x44]−s[0x30]` via `0x8000F7DC`; the read primitive never writes START/ARM. Key handler `0x8001425C` (keys 6/8) was exercised in Unicorn on 1500 random settings images (script `tests/emu_diff_r25_hpos.py`, private vectors stay local): horizontal position 333/333 and zoom pan 793/793 equal.

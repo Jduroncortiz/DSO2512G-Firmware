@@ -213,7 +213,7 @@ int main(void)
       rr = app_ctl_adjust(&a, CTL_H_POS, 1);
       for (int i = 0; i < 80; i++) (void)app_step(&a);
       CK(rr == 0 || rr == APP_ERR_CTL_LIMIT || rr == APP_ERR_GATED);
-      if (rr == 0) CK(a.frames == f0 && a.wf_valid && a.wf_epoch != a.set_epoch && !memcmp(row0, a.wfa.row_lo, WF_COLS));        /* acquisition-relevant change while stopped: retained record kept, marked stale (never redrawn as current), no hidden re-acquisition */
+      if (rr == 0) CK(a.frames == f0 && a.wf_valid && a.wf_epoch == a.set_epoch && a.nav_gen >= 1);      /* FW-DEV-02: stopped navigation re-reads the retained ring (no acquisition) and the view is current for the new position */
       CK(a.img[0] == 0); }
     /* ---- P) R25 zoom window indicator arithmetic (stock 0x8002217C): half width = tab[ztb]*150/D, centre = 150 + (s148/1000)*25/D ---- */
     { int l, r; memset(&a.img[0x148], 0, 8); a.img[0x144] = 9; a.zst.s18_mirror = 10000;
@@ -229,8 +229,15 @@ int main(void)
       memset(&a.img[0x148], 0, 8); a.img[0x145] = 0;
       CK(app_ctl_adjust(&a, CTL_ZPAN, 1) == APP_ERR_GATED);                                                  /* no zoom: refused, image untouched */
       a.img[0x145] = 1; a.img[0x144] = 9; a.zst.s18_mirror = 10000; a.img[0] = 0;
-      memcpy(before, a.img, sizeof before);
-      CK(app_ctl_adjust(&a, CTL_ZPAN, 1) == APP_ERR_GATED && !memcmp(before, a.img, sizeof before));        /* STOP: refused (stopped ring re-read not established), image untouched */
+      { uint32_t fr = a.frames, seq = a.ses.rec.seq, nb0 = (uint32_t)nwr; uint8_t v0 = a.ses.rec.valid;                                   /* FW-DEV-02: STOP pan is the same stock key handler (Unicorn-equal); it must not capture */
+        if (a.img[0xEF] || a.img[0xF4]) {                                                                 /* resampled/normal-sample source: stopped pan not established -> refused, capture and image untouched */
+            memcpy(before, a.img, sizeof before); CK(app_ctl_adjust(&a, CTL_ZPAN, 1) == APP_ERR_GATED && !memcmp(before, a.img, sizeof before) && a.ses.rec.valid == v0 && a.ses.rec.seq == seq);
+            a.img[0xEF] = 0; a.img[0xF4] = 0; }
+        a.zoom_valid = 0; CK(app_ctl_adjust(&a, CTL_ZPAN, 1) == 0);
+        u = 0; for (int k = 7; k >= 0; k--) u = u << 8 | a.img[0x148 + k]; CK((int64_t)u == 100000);
+        CK(a.frames == fr); CK(a.ses.rec.seq == seq); CK(a.ses.rec.valid == v0); CK(a.ses.state == ACQ_READY);   /* retained capture identity unchanged */
+        CK(a.zoom_valid == 1 && a.nav_gen == 1);                                                          /* second view rebuilt from the ring without a new acquisition */
+        (void)nb0; memset(&a.img[0x148], 0, 8); }
       a.img[0] = 1; a.zoom_valid = 1;
       CK(app_view_zoom_window(&a, &l0, &r0) == 0 && l0 == 135 && r0 == 165);
       rr = app_ctl_adjust(&a, CTL_ZPAN, 1); u = 0; for (int k = 7; k >= 0; k--) u = u << 8 | a.img[0x148 + k]; off = (int64_t)u;

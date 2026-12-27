@@ -138,7 +138,7 @@ int main(void)
         a.img[0x131] = 1; a.img[0] = 1; app_key_event(&a, 0xF); CK(a.img[0] == 1);                                       /* native menu open: RUN/STOP key path is menu navigation only */
         a.img[0x131] = 0; app_key_event(&a, 0xF); CK(a.img[0] == 0); app_key_event(&a, 0xF); CK(a.img[0] == 1);
         { uint64_t tb = 0; for (int k = 7; k >= 0; k--) tb = tb << 8 | a.img[0x18 + k]; a.menu_item = CTL_H_POS; a.img[0x131] = 1; app_key_event(&a, 6);
-          int64_t h = 0; for (int k = 7; k >= 0; k--) h = (int64_t)((uint64_t)h << 8 | a.img[0x20 + k]); CK(h == (int64_t)(tb * 100u)); a.img[0x131] = 0; }
+          int64_t h = 0; for (int k = 7; k >= 0; k--) h = (int64_t)((uint64_t)h << 8 | a.img[0x20 + k]); CK(h == -(int64_t)(tb * (a.img[0x140] == 1 ? 40u : 100u)));   /* FW-DEV-02: stock key 6 decreases s[0x20] in RUN (Unicorn-equal) */ a.img[0x131] = 0; }
         CK(a.img[2] == 1); app_key_event(&a, 0x85); CK(a.img[2] == 0 && a.b17_clear >= 1 && a.img[0x40] == 0 && a.img[0x12E] == 0);
     }
     printf("R14 app+R13 app: %d checks, %d failures (roll steps %u, roll waveforms %u, wf_err %d)\n", checks, fails, a.roll_steps, a.wf_frames, a.wf_err);
